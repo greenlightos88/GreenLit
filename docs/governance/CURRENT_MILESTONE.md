@@ -6,6 +6,17 @@
 
 This is not a feature-expansion sprint. It is the completion and hardening phase for GreenLit's production vertical slice.
 
+## Creator direction, December 25, 2026: script first
+
+The creator chose the Page layout and Studio theme and directed that writing comes first. This takes priority over the phases below where they differ.
+
+- A creator starts by writing a screenplay or a Markdown document. Nothing is required before that.
+- Beats, facts, people, places, and timeline are read from the saved script as it grows, and each shows its source.
+- Only the creator approves, dismisses, defers, or changes anything. The script is never changed without their approval.
+- Work stays on `bong/script-first-workspace`, unpushed, until the creator has reviewed the private preview.
+
+Design: [SCRIPT-FIRST-WORKSPACE.md](../architecture/SCRIPT-FIRST-WORKSPACE.md).
+
 ## Primary objective
 
 Prove and stabilize the complete creator-owned workflow:

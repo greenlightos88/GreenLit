@@ -1,6 +1,6 @@
 # GreenLit Project Status
 
-**Last updated:** 2026-12-25, against `master` at `1c00ed2` plus the unmerged local branch `bong/architecture-security-ci-review`
+**Last updated:** 2026-12-25, against `master` at `1c00ed2` plus two unmerged branches: `bong/architecture-security-ci-review` (PR #22) and, on top of it, the local `bong/script-first-workspace`
 
 This document is the operational memory of the repository. It records observed state, not aspiration. Update it at the end of every milestone or when an active pull request materially changes repository state.
 
@@ -28,9 +28,17 @@ Repository doctrine requires explicit creator authority, provenance, immutable h
 
 Both would fail CI if re-run on their current lockfile, because of security advisories published since July. The local branch above fixes that.
 
+## Built, waiting for the creator's review
+
+The script-first workspace, on `bong/script-first-workspace`. Not pushed or merged. Design: [SCRIPT-FIRST-WORKSPACE.md](../architecture/SCRIPT-FIRST-WORKSPACE.md).
+
+- **Works:** writing screenplays and Markdown with saves that survive reloads, lost connections, and two devices; review of what the script says; versioned facts with a decision record; script changes only by approval; a pitch from approved facts; settings kept with the account.
+- **Checked:** typecheck, lint, build, dependency audit, and 238 tests (182 before this work); the whole journey in a browser on a local Convex; WCAG A and AA by automated check on the writer, project, and settings screens.
+- **Not checked:** a real Clerk sign-in, a real AI key, an iPhone, and opening an export in Final Draft.
+
 ## Current milestone
 
-Vertical Slice Completion and Architecture Hardening.
+Script-first workspace, directed by the creator on 2026-12-25, continuing Vertical Slice Completion and Architecture Hardening.
 
 The repository audit is done: [AUDIT-2026-12-25.md](../AUDIT-2026-12-25.md).
 
@@ -41,7 +49,8 @@ See `CURRENT_MILESTONE.md` for the authoritative scope.
 - Bun is the only package manager.
 - Authentication uses Clerk; server data and authorization use Convex.
 - Project access is intended to be owner-scoped server-side.
-- Only `/develop` uses saved data. The other six screens show sample data, labelled as such on the local branch.
+- On `master`, only `/develop` uses saved data. On the script-first branch the home page, projects, writer, and settings do too; the older screens remain under *Earlier screens* in Settings, labelled.
+- *Read with AI* is the only code that calls a model. It needs `ANTHROPIC_API_KEY` on the Convex deployment, consent for the project, and a press of the button.
 - The corner assistant is deterministic and must remain honestly labelled until a real model-backed layer is connected.
 - Absent CI or status checks must be reported as absent, not treated as passing.
 
@@ -49,7 +58,7 @@ See `CURRENT_MILESTONE.md` for the authoritative scope.
 
 - On `master`, approving any suggested location, or an unnamed character, makes every compile fail. Fixed on the local branch.
 - On `master`, `convex dev` and `convex deploy` stop at a type error in a fresh clone. Fixed on the local branch.
-- The Pitch Document, the only type Develop compiles, can never pass its readiness check: it requires story beats, and nothing in the app creates them.
+- The Pitch Document, the only type Develop compiles, can never pass its readiness check on `master`: it requires story beats, and nothing in the app creates them. On the script-first branch beats come from the script.
 - The complete flow has been run in a browser with a stand-in for Clerk, not with a real Clerk sign-in.
 
 ## Update protocol

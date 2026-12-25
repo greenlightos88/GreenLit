@@ -2,9 +2,24 @@
 
 GreenLit turns loose ideas into a set of story facts you have approved, then builds documents from those facts only.
 
-**Your work lives in Develop.** Every other screen currently shows a sample project and does not save changes.
+## Start by writing
 
-## From idea to document
+1. **Choose *Write a screenplay*** or *Write notes or a treatment* on the home page, or open a Fountain, Markdown, or text file. Your work saves as you type, on this device first and then to your account.
+2. **Open your project** with the arrow at the top left. GreenLit has read your script and lists the people, places, ties, and beats it found. Each one quotes the line it came from.
+3. **Decide what is true.** *Approve* makes a fact, *Decide later* keeps it for you, and *Dismiss* sets it aside. Nothing is a fact until you approve it.
+4. **Keep writing.** If the script later disagrees with a fact, GreenLit shows both. Use the script's version, keep your fact, or preview a change to the script. It never changes either one on its own.
+5. **Choose *Make the pitch*** when the readiness list looks right. It uses approved facts only.
+
+**Tips**
+
+- `[[Premise: ...]]` and `[[Theme: ...]]` in a script tell GreenLit your premise and theme. A line starting with `=` under a heading is that scene's summary.
+- *Ctrl K* (*⌘K* on a Mac) finds any scene, person, fact, or command. *Ctrl \\* opens the outline and *Ctrl .* opens notes about the scene you are in.
+- *Ctrl S* saves a named version. Older versions are under *Versions* in the outline, where you can compare and go back.
+- Themes, text size, and writing options are in *Settings*.
+
+## The older Develop screen
+
+*Develop* still works for ideas that are not in a script yet. The other screens under *Earlier screens* in Settings show a sample project and do not save changes.
 
 1. **Sign in, then open Develop.** Choose *Create project*. Your project is private to your account.
 2. **Write an idea** under *Capture a fragment* and choose *Interpret*. One to three sentences works best. Your exact words are saved.
@@ -19,7 +34,9 @@ Your project, decisions, and latest document are still there after you refresh o
 
 ## Good to know
 
-- **Approval is final for now.** You cannot edit or remove an approved fact.
+These apply to Develop, not to the project page:
+
+- **Approval is final.** You cannot edit or remove an approved fact there. You can on the project page.
 - **"Gate blocked" is expected.** The Pitch Document needs story beats, which you cannot add yet. You can still read the document.
 - **Format, Genre, and Tone are always listed as missing.** There is nowhere to enter them yet.
 - **You cannot export or share your own document yet.** The exports on other screens use the sample project.

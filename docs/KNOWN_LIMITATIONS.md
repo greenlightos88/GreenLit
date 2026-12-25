@@ -2,7 +2,19 @@
 
 What does not work yet, checked on December 25, 2026. Severity, effort, and order of work are in the [audit](./AUDIT-2026-12-25.md).
 
-## Developing a project
+## Writing and review
+
+- **The rules read only what is stated plainly.** They find speakers, introductions, headings, stated family ties, synopses, and tagged notes. They do not understand subtext, and English wording works best.
+- **AI reading has not been run with a real key.** It was tested against a local stand-in. Without a key on the server it says it is not set up. The model it uses keeps requests for 30 days.
+- **No live co-writing.** Two devices are merged when they save. If both changed the same line, you choose.
+- **One document holds about 900 KB of text,** far more than a feature script.
+- **Import takes Fountain, Markdown, and plain text,** not Final Draft, PDF, or Word files.
+- **Page counts are close estimates** until you print. The PDF comes from your browser's print window.
+- **Story days are estimated** from DAY and NIGHT in headings.
+- **The Signal theme's display font lacks some letters,** such as ṣ, so those appear in another font.
+- Not yet tried on an iPhone, with a screen reader user, or by opening an export in Final Draft.
+
+## The older Develop screen
 
 - **Approval is final.** You cannot edit, remove, or replace something once approved, in the app or through the server.
 - **Deferred suggestions disappear from the screen.** They are saved, but nothing shows them again.
@@ -15,12 +27,12 @@ What does not work yet, checked on December 25, 2026. Severity, effort, and orde
 
 ## Sample screens
 
-- Home, Projects, Screenplay, Compilation, Delivery Rooms, and Settings do not use your projects or save changes. The Assistant's readiness answers and exports also use the sample project.
+- The older Home, Projects, Screenplay, Compilation, Delivery Rooms, and Settings, now under *Settings, Earlier screens*, do not use your projects or save changes. The Assistant's readiness answers and exports also use the sample project.
 - Delivery Rooms have no recipient sign-in, working links, expiry, watermarks, or access log. A server function can create a room record, but no one outside can open it.
 
 ## Documents and exports
 
-- **PDF export fails on text outside Western European characters,** including many Yorùbá and Igbo letters and all Chinese, Japanese, and Korean text. DOCX, HTML, and Markdown are unaffected.
+- **PDF export on the sample screens fails on text outside Western European characters,** including many Yorùbá and Igbo letters and all Chinese, Japanese, and Korean text. DOCX, HTML, and Markdown are unaffected.
 - PDF has no tags for screen readers, bookmarks, or linked contents, and a paragraph longer than one page runs off the page.
 - DOCX has no automatic table of contents, revision tracking, or templates.
 - FDX is tested for structure but has never been opened in Final Draft, so it is labelled "FDX interchange".
@@ -29,7 +41,9 @@ What does not work yet, checked on December 25, 2026. Severity, effort, and orde
 
 ## Accessibility
 
-- Contrast is below WCAG AA on every screen, and much of the text is 7 to 9 pixels.
+The writer, project, and settings screens pass an automated WCAG A and AA check. On the older screens:
+
+- Contrast is below WCAG AA, and much of the text is 7 to 9 pixels.
 - Dialogs do not keep keyboard focus and do not close with Escape.
 - Develop has no main landmark, and every page has the same browser title.
 
