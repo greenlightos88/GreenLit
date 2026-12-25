@@ -38,7 +38,7 @@
 .w-list .section > button { font-weight: 650; padding-top: 16px; color: var(--dim); }
 .w-move { display: flex; justify-content: flex-end; }
 .w-move .g-icon { width: 36px; height: 32px; }
-.w-right h3 { font: 600 .8125rem/1.3 var(--fb); letter-spacing: 0; text-transform: none; font-stretch: 100%; color: var(--dim); margin: 16px 0 6px; }
+.w-right h3 { font: 600 .8125rem/1.3 var(--fb); letter-spacing: 0; text-transform: none; color: var(--dim); margin: 16px 0 6px; }
 .w-right .w-none { padding: 0; }
 .w-fact { padding: 7px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 .w-fact .tag { display: flex; margin-top: 3px; }
@@ -167,7 +167,7 @@
 .paper.screenplay { font: 400 calc(1.0625rem * var(--size, 1)) / 1.2 "Courier Prime", Courier, monospace; max-width: calc(60ch + 184px); }
 .hero-page .paper.screenplay { font-size: calc(100cqw / 51); max-width: none; }
 .paper.screenplay > * { margin: 0 0 1.2em; }
-.gl .paper .scene, .paper .scene { font: 700 1em/1.2 "Courier Prime", Courier, monospace; letter-spacing: 0; font-stretch: 100%; position: relative; margin-top: 2.2em; }
+.gl .paper .scene, .paper .scene { font: 700 1em/1.2 "Courier Prime", Courier, monospace; letter-spacing: 0; position: relative; margin-top: 2.2em; }
 .paper.screenplay > :first-child { margin-top: 0; }
 .paper .no { position: absolute; left: -3.2em; font-weight: 400; } .paper .no.nr { display: none; }
 .paper :is(.action, .cue, .dialogue, .paren, .centered, .transition) { position: relative; }
