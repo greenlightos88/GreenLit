@@ -84,12 +84,12 @@ function HeaderMenus() {
   return (
     <div className="header-actions">
       <div className="header-popover-anchor">
-        <button className="icon-button" type="button" aria-label="Notifications" aria-expanded={notificationOpen} onClick={toggleNotifications}>
+        <button className="icon-button" type="button" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} aria-expanded={notificationOpen} onClick={toggleNotifications}>
           <Icon name="bell" />{unread > 0 ? <span className="notification-count">{unread}</span> : null}
         </button>
         {notificationOpen ? (
           <div className="header-popover notifications-popover">
-            <div><strong>Notifications</strong><button type="button" onClick={() => setUnread(0)}>Mark all read</button></div>
+            <div><strong>Sample notifications</strong><button type="button" onClick={() => setUnread(0)}>Mark all read</button></div>
             <article><span className="event-mark"/><p><strong>Studio bible requires review</strong><small>Two quality gates need your decision.</small></p><time>8m</time></article>
             <article><span className="event-mark muted"/><p><strong>Delivery Room viewed</strong><small>Maya Chen opened Producer Review v3.</small></p><time>2h</time></article>
           </div>
@@ -107,7 +107,7 @@ export function AppShell() {
   const toggleSidebar = useShellState((state) => state.toggleSidebar);
   const setMobileNav = useShellState((state) => state.setMobileNav);
   const setCommandOpen = useShellState((state) => state.setCommandOpen);
-  const current = [...navigationItems, settingsItem].find((item) => item.to === pathname) ?? navigationItems[0];
+  const current = [...navigationItems, settingsItem].find((item) => item.to === pathname);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -142,7 +142,7 @@ export function AppShell() {
           ))}
         </nav>
         <div className="sidebar-project">
-          <p>Active project</p>
+          <p>Sample project</p>
           <Link to="/projects" onClick={() => setMobileNav(false)}>
             <span className="project-thumbnail">SK</span>
             <span><strong>{fixtureSnapshot.meta.title}</strong><small>Feature · Canon 04</small></span>
@@ -150,19 +150,23 @@ export function AppShell() {
         </div>
         <div className="sidebar-footer">
           <Link to={settingsItem.to} activeProps={{ className: "active" }} onClick={() => setMobileNav(false)} title={sidebarCompact ? settingsItem.label : undefined}><Icon name="settings"/><span>Settings</span></Link>
-          <div className="usage-meter"><span><i style={{ width: "38%" }}/></span><p><strong>38%</strong> storage used</p></div>
         </div>
       </aside>
 
       <header className="global-header">
         <button className="mobile-menu-button" type="button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Icon name="menu"/></button>
-        <div className="breadcrumb"><span>Independent slate</span><span>/</span><strong>{current?.label ?? "Home"}</strong></div>
+        <div className="breadcrumb"><span>Independent slate</span><span>/</span><strong>{current?.label ?? "Page not found"}</strong></div>
         <button className="global-search" type="button" onClick={() => setCommandOpen(true)}><Icon name="search"/><span>Search or jump to…</span><kbd>⌘ K</kbd></button>
         <HeaderMenus />
       </header>
 
       <div className="global-content">
-        <Outlet />
+        {current?.sampleNote ? (
+          <p className="sample-note" role="note"><strong>Sample</strong> {current.sampleNote}</p>
+        ) : null}
+        <div className={current?.sampleNote ? "sample-view" : undefined}>
+          <Outlet />
+        </div>
       </div>
       <CommandPalette />
       <Assistant />

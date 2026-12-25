@@ -297,6 +297,24 @@ describe("Milestone 1.1 — persisted authoritative compilation", () => {
         approvalStatus: "approved",
       }),
     );
+    // A different snapshot of the same project cannot be cited for this document.
+    const { snapshotId: laterSnapshotId } = await asA.mutation(
+      api.snapshot.createCanonSnapshot,
+      { projectId },
+    );
+    await expect(
+      asA.mutation(api.compilerPersistence.createDeliveryRoom, {
+        projectId,
+        documentId,
+        frozenDocument: {},
+        snapshotId: laterSnapshotId,
+        label: "v1",
+        roomName: "Studio Room",
+        recipientName: "Producer",
+        commentPermission: false,
+        downloadPermission: false,
+      }),
+    ).rejects.toThrow(/not the one this document was compiled from/i);
     const { documentVersionId } = (await asA.mutation(
       api.compilerPersistence.createDeliveryRoom,
       {

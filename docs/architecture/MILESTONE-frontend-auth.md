@@ -1,5 +1,8 @@
 # Milestone — frontend authentication (PR-2)
 
+> **Historical record** of the completed sign-in work, July 24, 2026. Versions and
+> test counts below were true then and are not maintained.
+
 Wires the reviewed PR-1 backend (ADR-0002) to the browser: Clerk identity +
 Convex authorization, an authenticated bootstrap, and minimal sign-in/out UI.
 Operational setup lives in `docs/CLERK_CONVEX_SETUP.md`.

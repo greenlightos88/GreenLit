@@ -12,7 +12,7 @@ export function ScreenplayPage() {
   const [mode, setMode] = useState<CompilationMode>("preserve");
   const draft = compileScreenplay(fixtureSnapshot, { mode });
   const [activeScene, setActiveScene] = useState(0);
-  const [saved, setSaved] = useState(true);
+  const [edited, setEdited] = useState(false);
   const scene = draft.scenes[activeScene] ?? draft.scenes[0];
   const initialText = scene?.elements.map((element) => element.text).join("\n\n") ?? "";
   const [sceneCopy, setSceneCopy] = useState(initialText);
@@ -21,7 +21,7 @@ export function ScreenplayPage() {
     const next = draft.scenes[index];
     setActiveScene(index);
     setSceneCopy(next?.elements.map((element) => element.text).join("\n\n") ?? "");
-    setSaved(true);
+    setEdited(false);
   };
   return (
     <main className="screenplay-page workspace-page">
@@ -30,7 +30,6 @@ export function ScreenplayPage() {
         <div className="workspace-page-actions">
           <label className="select-control"><span>Compilation mode</span><select value={mode} onChange={(event) => setMode(event.target.value as CompilationMode)}>{["preserve", "editorial", "development", "production-draft", "submission"].map((item) => <option value={item} key={item}>{item.replace("-", " ")}</option>)}</select></label>
           <button type="button" className="button button-secondary" onClick={() => downloadText(serializeFountain(draft), "the-salt-keepers.fountain")}><Icon name="download"/>Fountain</button>
-          <button type="button" className="button button-primary" disabled={saved} onClick={() => setSaved(true)}>{saved ? "Saved" : "Save scene"}</button>
         </div>
       </header>
       <div className="screenplay-workspace">
@@ -45,10 +44,10 @@ export function ScreenplayPage() {
           ))}
         </aside>
         <section className="script-editor-area">
-          <div className="editor-meta"><span>{scene ? formatHeading(scene.heading) : "No scene"}</span><span>{saved ? "Saved to draft" : "Unsaved edit"}</span></div>
+          <div className="editor-meta"><span>{scene ? formatHeading(scene.heading) : "No scene"}</span><span>{edited ? "Edited, not saved" : "Sample scene"}</span></div>
           <div className="script-page">
             <p className="script-heading">{scene ? formatHeading(scene.heading) : ""}</p>
-            <textarea aria-label="Scene text" value={sceneCopy} onChange={(event) => { setSceneCopy(event.target.value); setSaved(false); }} />
+            <textarea aria-label="Scene text" value={sceneCopy} onChange={(event) => { setSceneCopy(event.target.value); setEdited(true); }} />
           </div>
         </section>
         <aside className="findings-rail">

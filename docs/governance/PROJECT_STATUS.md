@@ -1,6 +1,6 @@
 # GreenLit Project Status
 
-**Last updated:** 2026-07-27
+**Last updated:** 2026-12-25, against `master` at `1c00ed2` plus the unmerged local branch `bong/architecture-security-ci-review`
 
 This document is the operational memory of the repository. It records observed state, not aspiration. Update it at the end of every milestone or when an active pull request materially changes repository state.
 
@@ -17,39 +17,22 @@ Repository doctrine requires explicit creator authority, provenance, immutable h
 ## Default branch
 
 - Branch: `master`
-- Latest functional milestone on the branch: Idea-to-Canon-to-Artifact vertical-slice foundation
+- Latest functional change: `/develop` restores saved projects after reload (PR #17, July 28, 2026)
 
-## Active pull request
+## Open pull requests
 
-### PR #9 — Authoritative persisted compilation
+| PR | What it does | State |
+|---|---|---|
+| [#20](https://github.com/greenlightos88/GreenLit/pull/20) | Requires a session report; adds a governance check to `bun run check` | Draft, CI passed July 29 |
+| [#21](https://github.com/greenlightos88/GreenLit/pull/21) | Connects Projects to saved data; improves Develop | Draft, CI passed July 29; signed-in browser test still required |
 
-- Branch: `feat/persisted-authoritative-compilation`
-- Base: `master`
-- State: open
-- Automatic merge: prohibited
-- Reported verification on the PR branch: `bun run check` passed with 168 tests; `bun run audit` reported no vulnerabilities
-- Key capability: server-authoritative compilation from an exact immutable snapshot, durable retrieval, identity-derived `requestedBy`, append-only compiled versions, and preserved delivered history
-- Next action: creator review and explicit merge decision
-
-Do not periodically poll this pull request. Resume only when a review comment, new commit, merge request, or explicit creator instruction occurs.
-
-## Governance change
-
-Branch `agent/governance-v1` adds:
-
-- root `CLAUDE.md` as the mandatory agent entry point;
-- `CLAUDE_OPERATING_CONTRACT.md`;
-- `ENGINEERING_PLAYBOOK.md`;
-- `CURRENT_MILESTONE.md`;
-- this living project status document.
-
-The governance change must be reviewed through its own pull request and must not be merged automatically.
+Both would fail CI if re-run on their current lockfile, because of security advisories published since July. The local branch above fixes that.
 
 ## Current milestone
 
 Vertical Slice Completion and Architecture Hardening.
 
-The next implementation cycle begins with a repository audit after PR #9 disposition. It must verify the full creator workflow, classify remaining fixture usage, complete only Critical production transitions, and harden architecture after end-to-end success.
+The repository audit is done: [AUDIT-2026-12-25.md](../AUDIT-2026-12-25.md).
 
 See `CURRENT_MILESTONE.md` for the authoritative scope.
 
@@ -58,15 +41,16 @@ See `CURRENT_MILESTONE.md` for the authoritative scope.
 - Bun is the only package manager.
 - Authentication uses Clerk; server data and authorization use Convex.
 - Project access is intended to be owner-scoped server-side.
-- The repository has deterministic fixture-backed surfaces that require audit before they can be described as production-complete.
+- Only `/develop` uses saved data. The other six screens show sample data, labelled as such on the local branch.
 - The corner assistant is deterministic and must remain honestly labelled until a real model-backed layer is connected.
 - Absent CI or status checks must be reported as absent, not treated as passing.
 
 ## Current blockers
 
-- PR #9 has not yet received the creator's final merge decision.
-- The post-PR #9 repository audit has not yet been performed.
-- The full conversation-to-artifact workflow has not yet been reverified as one continuous production journey after PR #9.
+- On `master`, approving any suggested location, or an unnamed character, makes every compile fail. Fixed on the local branch.
+- On `master`, `convex dev` and `convex deploy` stop at a type error in a fresh clone. Fixed on the local branch.
+- The Pitch Document, the only type Develop compiles, can never pass its readiness check: it requires story beats, and nothing in the app creates them.
+- The complete flow has been run in a browser with a stand-in for Clerk, not with a real Clerk sign-in.
 
 ## Update protocol
 

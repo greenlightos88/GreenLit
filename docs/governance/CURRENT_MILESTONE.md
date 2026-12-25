@@ -2,7 +2,7 @@
 
 ## Status
 
-**Active after PR #9 is reviewed and merged, or when the creator explicitly directs work to continue from its branch.**
+**Active.** PR #9, which gated this milestone, merged on July 27, 2026.
 
 This is not a feature-expansion sprint. It is the completion and hardening phase for GreenLit's production vertical slice.
 
@@ -31,11 +31,11 @@ The repository must use authoritative, authenticated, durable production paths. 
 
 ## Current known state
 
-- Issue #8 is implemented in PR #9.
-- PR #9 introduces authoritative server-side snapshot compilation, durable artifact retrieval, identity-derived authorship, append-only compiled documents, and preserved immutable delivery history.
-- PR #9 is open against `master`, is not to be merged automatically, and must receive final creator review.
+- Merged to `master`: persisted compilation (#9), ownership checks on reviews and exports (#12), and restoring the Develop screen after reload (#17).
+- Open drafts: governance guard (#20) and creator workspace (#21). Tracking issue: #11.
+- The Phase 0 audit is recorded in [AUDIT-2026-12-25.md](../AUDIT-2026-12-25.md).
 - No periodic PR polling is authorized.
-- Repository CI status must be inspected rather than assumed. If no GitHub Actions or required checks exist, report that fact accurately.
+- GitHub Actions runs one workflow, `CI`. No check is required for merging because `master` is not protected.
 
 ## Phase 0 — Repository audit
 

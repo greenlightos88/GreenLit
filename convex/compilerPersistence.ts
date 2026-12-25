@@ -363,6 +363,11 @@ export const createDeliveryRoom = mutation({
     if (!snapshot || snapshot.projectId !== args.projectId) {
       throw new Error("Snapshot does not belong to this project.");
     }
+    // The frozen version must cite the snapshot the approved document was
+    // compiled from, not merely another snapshot of the same project.
+    if (args.snapshotId !== document.canonSnapshot) {
+      throw new Error("Snapshot is not the one this document was compiled from.");
+    }
     const existing = await ctx.db
       .query("documentVersions")
       .withIndex("by_document", (q) => q.eq("documentId", args.documentId))

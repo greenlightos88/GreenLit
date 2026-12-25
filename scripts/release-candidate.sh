@@ -5,7 +5,7 @@ MODE="gate"
 [ "${1:-}" = "--ci" ] && MODE="ci"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 SHA=$(git rev-parse HEAD)
 SHORT=$(git rev-parse --short HEAD)

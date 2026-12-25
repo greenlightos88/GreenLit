@@ -1,5 +1,8 @@
 # GreenLight OS Context Assembly Specification
 
+> **Target design, not built.** The interpreter currently receives only the names and
+> kinds of approved objects (`convex/interpret.ts`).
+
 Status: Proposed architecture contract
 Version: 1.0
 

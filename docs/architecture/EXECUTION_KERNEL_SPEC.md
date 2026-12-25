@@ -1,5 +1,7 @@
 # Execution Kernel Specification v1
 
+> **Target design, not built.** None of the `Execution*` contracts exist in code.
+
 This specification defines the single execution lifecycle for every creator interaction.
 
 ## Core invariant

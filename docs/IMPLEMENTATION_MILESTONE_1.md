@@ -1,5 +1,8 @@
 # Implementation Milestone 1 — Idea to Canon to Artifact
 
+> **Built; not fully accepted.** The flow works for ideas the built-in interpreter
+> understands. Open gaps are in [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+
 ## Objective
 
 Deliver GreenLight's first complete creator-facing vertical slice:
