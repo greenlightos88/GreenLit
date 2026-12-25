@@ -84,6 +84,30 @@ describe("Phase 4 — interpretation produces persisted candidates", () => {
     expect(run?.interpreterId).toBe("deterministic");
   });
 
+  test("listing by status returns only that status, newest first, and stays owner-only", async () => {
+    const t = setup();
+    const { as, projectId, fragmentId } = await ownerWithFragment(t, "owner");
+    await as.mutation(api.interpret.runInterpretation, { fragmentId });
+    type Row = { _id: string; status: string };
+    const all = (await as.query(api.interpret.listCandidates, { projectId })) as Row[];
+    expect(all.length).toBeGreaterThan(1);
+    await t.run((ctx) =>
+      ctx.db.patch(all[0]!._id as unknown as GenericId<"candidates">, { status: "rejected" }),
+    );
+
+    const list = (status: string) =>
+      as.query(api.interpret.listCandidates, { projectId, status }) as Promise<Row[]>;
+    expect((await list("proposed")).map((c) => c._id)).toEqual(all.slice(1).map((c) => c._id));
+    expect((await list("rejected")).map((c) => c._id)).toEqual([all[0]!._id]);
+
+    await t
+      .withIdentity({ subject: "owner-b" })
+      .mutation(api.projects.saveProjectSnapshot, { title: "B", meta: {}, objects: [] });
+    await expect(
+      t.withIdentity({ subject: "owner-b" }).query(api.interpret.listCandidates, { projectId, status: "proposed" }),
+    ).rejects.toThrow(/forbidden/i);
+  });
+
   test("writes NO Canon — projectObjects remain empty after interpretation", async () => {
     const t = setup();
     const { as, projectId, fragmentId } = await ownerWithFragment(t, "owner");

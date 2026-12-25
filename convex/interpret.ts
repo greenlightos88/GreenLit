@@ -1,7 +1,10 @@
 import { mutationGeneric as mutation, queryGeneric as query } from "convex/server";
 import { v } from "convex/values";
 import type { GenericId } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 import { assertProjectAccess } from "./identity";
+import schema from "./schema";
 import { deterministicInterpreter } from "./domain/interpret/deterministic";
 import type { CanonContextItem } from "./domain/interpret/types";
 
@@ -77,12 +80,21 @@ export const runInterpretation = mutation({
 });
 
 export const listCandidates = query({
-  args: { projectId: v.id("projects") },
-  handler: async (ctx, { projectId }) => {
+  // Pass `status` to receive only those rows. Without it, every decided
+  // candidate is resent to subscribers after each decision.
+  args: {
+    projectId: v.id("projects"),
+    status: v.optional(schema.tables.candidates.validator.fields.status),
+  },
+  handler: async (ctx, { projectId, status }) => {
     await assertProjectAccess(ctx, projectId);
-    return ctx.db
-      .query("candidates")
-      .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    const candidates = (ctx as unknown as QueryCtx).db.query("candidates");
+    const owned = projectId as Id<"projects">;
+    return (
+      status
+        ? candidates.withIndex("by_project_status", (q) => q.eq("projectId", owned).eq("status", status))
+        : candidates.withIndex("by_project", (q) => q.eq("projectId", owned))
+    )
       .order("desc")
       .collect();
   },
