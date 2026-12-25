@@ -120,7 +120,7 @@ The cultural gate is a routing mechanism for human consultation, never an automa
 
 ## UI state boundary
 
-Zustand stores only ephemeral chamber controls such as selected section, inspector tab, audience, and preview mode. Persistent project, canon, document, delivery, and review state belongs to Convex. TanStack Query is configured for future non-Convex service adapters; Convex realtime subscriptions remain the source for persistent domain data.
+Zustand stores only ephemeral chamber controls such as selected section, inspector tab, audience, and preview mode. Persistent project, canon, document, delivery, and review state belongs to Convex. Convex realtime subscriptions are the only source of persistent domain data in the browser.
 
 The Three.js field is ambient navigation context. Its render loop stays within React Three Fiber’s imperative frame callback and opts out of React Compiler memoization. The document editor itself uses conventional accessible HTML controls.
 
