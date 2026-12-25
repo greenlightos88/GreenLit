@@ -2,6 +2,8 @@ import { mutationGeneric as mutation, queryGeneric as query } from "convex/serve
 import type { GenericDataModel, GenericQueryCtx } from "convex/server";
 import { v } from "convex/values";
 import type { GenericId } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import type { QueryCtx as TypedQueryCtx } from "./_generated/server";
 import { assertProjectAccess } from "./identity";
 import { compileDocument } from "./domain/compiler/compose";
 import { isReadyToDeliver, runQualityGates } from "./domain/compiler/gates";
@@ -17,6 +19,7 @@ type CompiledDocRow = {
   _id: GenericId<"compiledDocuments">;
   sourceProject: GenericId<"projects">;
   canonSnapshot: GenericId<"canonSnapshots">;
+  createdAt: number;
   [key: string]: unknown;
 };
 
@@ -257,15 +260,17 @@ async function assembleDocument(ctx: QueryCtx, document: CompiledDocRow) {
     sections.push({ ...section, sources });
   }
 
-  // The run that produced this document (compilationRuns is indexed by project).
-  const runs = await ctx.db
+  // The run that produced this document. compileSnapshot stamps the run and its
+  // document with one timestamp, so the index narrows this to that instant
+  // instead of reading every past run of the project. The typed ctx is needed
+  // because the generic one cannot express a two-field index range.
+  const runs = await (ctx as unknown as TypedQueryCtx).db
     .query("compilationRuns")
-    .withIndex("by_project", (q) => q.eq("projectId", document.sourceProject))
+    .withIndex("by_project", (q) =>
+      q.eq("projectId", document.sourceProject as Id<"projects">).eq("startedAt", document.createdAt),
+    )
     .collect();
-  const run =
-    runs
-      .filter((r) => r.documentId === documentId)
-      .sort((a, b) => Number(b.startedAt) - Number(a.startedAt))[0] ?? null;
+  const run = runs.find((r) => r.documentId === documentId) ?? null;
   const warnings = run
     ? await ctx.db
         .query("compilationWarnings")

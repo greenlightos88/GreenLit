@@ -278,6 +278,14 @@ describe("Milestone 1.1 — persisted authoritative compilation", () => {
     })) as { document: { _id: string } };
     // The latest retrieval reflects the newest compile.
     expect(String(latest.document._id)).toBe(String(second.documentId));
+
+    // Each document reports the run that produced it, not a sibling's.
+    for (const { documentId } of [first, second]) {
+      const artifact = (await asA.query(api.compilerPersistence.getCompiledDocument, {
+        documentId,
+      })) as { run: { documentId: string } | null };
+      expect(String(artifact.run?.documentId)).toBe(String(documentId));
+    }
   });
 
   test("a delivered document and its frozen version are never rewritten by a re-compile", async () => {
