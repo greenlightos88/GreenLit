@@ -56,7 +56,7 @@ export function DevelopPage() {
 
   const candidates = useQuery(
     api.interpret.listCandidates,
-    activeProjectId ? { projectId: activeProjectId } : "skip",
+    activeProjectId ? { projectId: activeProjectId, status: "proposed" } : "skip",
   );
   const canonObjects = useQuery(
     api.canon.listCanonObjects,
