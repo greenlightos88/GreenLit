@@ -4,7 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { buildCanonicalObject } from "./domain/interpret/canonize";
 import type { CandidateType } from "./domain/interpret/types";
-import { checkFact, claimStates, pitchReadiness } from "./domain/writing/review";
+import { checkFact, claimsByKey, claimStates, keysOf, pitchReadiness } from "./domain/writing/review";
 import type { Decision, ScriptBasis } from "./domain/writing/review";
 import type { Claim } from "./domain/writing/story";
 import { cleanFields, factByKey, fieldsOf, insertFact, liveFacts, nextVersion, provenanceOf, sameName, toFactRow } from "./factStore";
@@ -64,7 +64,7 @@ export const getWorkspace = query({
       const text = part ? await partText(ctx, source!.document._id, part.hash) : undefined;
       quoted.set(basis, text?.includes(basis.quote) ?? false);
     }
-    const byDocument = new Map(read.map((r) => [String(r.document._id), new Map(r.story.claims.map((c) => [c.key, c]))]));
+    const byDocument = new Map(read.map((r) => [String(r.document._id), claimsByKey(r.story.claims)]));
     const checks = rows.map((row, i) =>
       checkFact(row, (id) => byDocument.get(id), (basis) => quoted.get(basis) ?? false, provenanceOf(facts[i]!).kept));
 
@@ -150,8 +150,8 @@ async function decideOne(ctx: MutationCtx, input: {
   const { document, userId, claim, action } = input;
   const { projectId } = document;
   const now = Date.now();
-  const earlier = await ctx.db.query("candidates")
-    .withIndex("by_project_claim", (q) => q.eq("projectId", projectId).eq("claimKey", claim.key)).collect();
+  const earlier = (await Promise.all(keysOf(claim).map((key) => ctx.db.query("candidates")
+    .withIndex("by_project_claim", (q) => q.eq("projectId", projectId).eq("claimKey", key)).collect()))).flat();
   if (earlier.some((c) => c.status === "approved" || c.status === "edited-approved")) {
     throw new Error(`“${claim.title}” is already a story fact.`);
   }
@@ -298,7 +298,7 @@ export const adoptScript = mutation({
     for (const id of new Set(row.bases.map((b) => b.documentId as Id<"writingDocuments">))) {
       const document = await ctx.db.get(id);
       if (!document || document.deletedAt || document.projectId !== args.projectId) continue;
-      claims.set(id, new Map((await loadStory(ctx, document)).story.claims.map((c) => [c.key, c])));
+      claims.set(id, claimsByKey((await loadStory(ctx, document)).story.claims));
       revisions.set(id, document.currentRevision);
     }
     const check = checkFact(row, (id) => claims.get(id), () => true);

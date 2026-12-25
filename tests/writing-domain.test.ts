@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { classify, scriptHtml, survey } from "../convex/domain/writing/lines";
-import { changedLines, hashText, merge3 } from "../convex/domain/writing/text";
+import { changedLines, hashText, merge3, textChanges } from "../convex/domain/writing/text";
 import { keepIdentities, splitParts } from "../convex/domain/writing/scenes";
 import type { KeyedPart } from "../convex/domain/writing/scenes";
 import { displayName, readScene } from "../convex/domain/writing/reading";
+import type { Claim } from "../convex/domain/writing/story";
 import { assembleStory } from "../convex/domain/writing/story";
-import { checkFact, claimStates } from "../convex/domain/writing/review";
+import { checkFact, claimsByKey, claimStates } from "../convex/domain/writing/review";
+import { moveScene } from "../src/writing/screenplay";
 import { parseFountain } from "../convex/domain/screenplay/fountain";
 
 const SCRIPT = `Title: Tidewrack
@@ -87,6 +89,16 @@ describe("merge", () => {
       expect(merge3(lines.join("\n"), mine.join("\n"), theirs.join("\n"))).toEqual({ text: both, conflicts: [] });
     }
   });
+  test("small edits turn one text into the other exactly", () => {
+    let r = 5;
+    const n = (k: number) => (r = (r * 16807) % 2147483647) % k;
+    const text = () => Array.from({ length: n(9) }, () => "abc"[n(3)]!.repeat(n(3))).join("\n");
+    for (let i = 0; i < 3000; i++) {
+      const [a, b] = [text(), text()];
+      const out = textChanges(a, b).reduceRight((s, c) => s.slice(0, c.from) + c.insert + s.slice(c.to), a);
+      expect(out).toBe(b);
+    }
+  });
   test("a rewritten line counts once, a cut marks the next line", () => {
     expect(changedLines(["a", "b", "c"], ["a", "x", "c"])).toEqual({ lines: new Set([1]), gone: 0 });
     expect(changedLines(["a", "b", "c"], ["a", "c"])).toEqual({ lines: new Set([1]), gone: 1 });
@@ -123,11 +135,57 @@ describe("scene identity", () => {
   });
 });
 
+describe("names", () => {
+  const INTRO = "EXT. ÒṢOGBO BUS PARK - NIGHT\n\nRain. FOLÁKẸ́ ADÉYẸMÍ (52), broad-shouldered, a cap too small, counts coins. DELE (19) runs in.\n\nFolákẹ́ is Dele's aunt.\n";
+  const SPOKEN = `${INTRO}\nFOLÁKẸ́\nLast bus.\n\nDELE\nWait!\n`;
+  test("a name with separate accents is read whole, with the look that follows the age", () => {
+    const claims = claimsByKey(story(INTRO).story.claims);
+    const claim = claims.get("character:folákẹ́ adéyẹmí")!;
+    expect(claim.fields).toEqual({ name: "Folákẹ́ Adéyẹmí", ageRange: "52", physicalPresentation: "broad-shouldered, a cap too small" });
+    expect(INTRO).toContain(claim.evidence[0]!.quote);
+    expect(claims.get("character:dele")!.fields).toEqual({ name: "Dele", ageRange: "19" });
+  });
+  test("a short name in dialogue is the person introduced in full, and earlier decisions still apply", () => {
+    const { people, claims } = story(SPOKEN).story;
+    expect(people.map((p) => p.name).sort()).toEqual(["Dele", "Folákẹ́ Adéyẹmí"]);
+    expect(claims.find((c) => c.type === "relationship")?.fields.currentState).toBe("Folákẹ́ Adéyẹmí is Dele’s aunt");
+    const decided = [{ claimKey: "character:folákẹ́", status: "rejected" as const, candidateId: "c", decidedAt: 1 }];
+    expect(claimStates(claims, decided, []).get("character:folákẹ́ adéyẹmí")).toMatchObject({ state: "rejected", decidedKey: "character:folákẹ́" });
+  });
+  test("what a model says about a short name joins the person, and keeps its earlier decision", () => {
+    const { parts } = story(SPOKEN);
+    const from = { signature: "s", explanation: "", evidence: [], origin: "inferred" as const, confidence: 0.5, uncertainty: [], reader: "model" };
+    const claims: Claim[] = [
+      { ...from, key: "character:folákẹ́#consciousWant", type: "character", title: "Folákẹ́", fields: { name: "Folákẹ́", consciousWant: "Sleep" }, detailOf: { type: "character", name: "Folákẹ́" } },
+      { ...from, key: "relationship:folákẹ́|moses", type: "relationship", title: "Folákẹ́ and Moses", fields: { name: "Folákẹ́ and Moses", characterNames: ["Folákẹ́", "Moses"] } },
+    ];
+    const told = assembleStory(parts.map((p, i) => ({ ...p, reading: readScene(p.text, "screenplay"), ...(i ? {} : { ai: { claims, summary: "" } }) }))).claims;
+    expect(told.find((c) => c.fields.consciousWant)?.detailOf?.name).toBe("Folákẹ́ Adéyẹmí");
+    expect(told.find((c) => c.title === "Folákẹ́ Adéyẹmí and Moses")).toMatchObject({ key: "relationship:folákẹ́ adéyẹmí|moses", aliases: ["relationship:folákẹ́|moses"] });
+  });
+  test("a short name that could be two people is left alone", () => {
+    const { people } = story("INT. BAR - DAY\n\nANNA BELL (30) and ANNA CORT (40) sit.\n\nANNA\nHello.\n").story;
+    expect(people.map((p) => p.name).sort()).toEqual(["Anna", "Anna Bell", "Anna Cort"]);
+  });
+});
+
+describe("moving a scene", () => {
+  const move = (text: string, line: number, by: 1 | -1) => { const lines = text.split("\n"); return moveScene(lines, survey(lines).outline, line, by); };
+  test("swaps neighbours, keeps act headings in place, and comes back the same", () => {
+    const text = "INT. A - DAY\n\nOne.\n\n# Act Two\n\nINT. B - DAY\n\nTwo.\n";
+    const down = move(text, 0, 1)!;
+    expect(down.text).toBe("INT. B - DAY\n\nTwo.\n\n# Act Two\n\nINT. A - DAY\n\nOne.\n");
+    expect(down.text.split("\n")[down.line]).toBe("INT. A - DAY");
+    expect(move(down.text, down.line, -1)!.text).toBe(text);
+    expect(move(text, 0, -1)).toBeUndefined();
+  });
+});
+
 describe("reading the script", () => {
   test("finds people, places, relations, tags, and quotes that really are there", () => {
     const { parts, story: s } = story(SCRIPT);
     const claim = (k: string) => s.claims.find((c) => c.key === k);
-    expect(claim("character:marrow")?.fields).toEqual({ name: "Marrow", ageRange: "60s", physicalPresentation: "60s, wool coat" });
+    expect(claim("character:marrow")?.fields).toEqual({ name: "Marrow", ageRange: "60s", physicalPresentation: "wool coat" });
     expect(claim("relationship:marrow|tobin")?.fields.currentState).toBe("Tobin is Marrow’s brother");
     expect(claim("location:lighthouse")?.fields.headingName).toBe("LIGHTHOUSE");
     expect(s.claims.find((c) => c.type === "theme")?.fields.statement).toBe("Memory is a kind of tide.");

@@ -43,6 +43,9 @@ export interface FactCheck {
   kept: boolean;
 }
 
+export const keysOf = (claim: Pick<Claim, "key" | "aliases">): string[] => [claim.key, ...(claim.aliases ?? [])];
+export const claimsByKey = (claims: readonly Claim[]): Map<string, Claim> => new Map([...claims].reverse().flatMap((c) => keysOf(c).map((k) => [k, c] as const)));
+
 /** The latest decision about each claim. A dismissed claim stays dismissed however the script changes. */
 export function claimStates(claims: readonly Claim[], decisions: readonly Decision[], facts: readonly FactRow[]) {
   const latest = new Map<string, Decision>();
@@ -52,14 +55,14 @@ export function claimStates(claims: readonly Claim[], decisions: readonly Decisi
   }
   const live = new Set(facts.flatMap((f) => f.bases.map((b) => b.claimKey)));
   const named = new Set(facts.map((f) => `${f.kind}:${nameKey(f.name)}`));
-  return new Map(claims.map((claim): [string, { state: ClaimState; candidateId?: string }] => {
-    const d = latest.get(claim.key);
-    const at = d ? { candidateId: d.candidateId } : {};
+  return new Map(claims.map((claim): [string, { state: ClaimState; candidateId?: string; decidedKey?: string }] => {
+    const d = keysOf(claim).flatMap((k) => latest.get(k) ?? []).sort((a, b) => b.decidedAt - a.decidedAt)[0];
+    const at = d ? { candidateId: d.candidateId, decidedKey: d.claimKey } : {};
     if (d?.status === "rejected") return [claim.key, { state: "rejected", ...at }];
     if (d?.status === "deferred") return [claim.key, { state: "deferred", ...at }];
     if (d?.status === "approved" || d?.status === "edited-approved") return [claim.key, { state: "accepted", ...at }];
     // A fact the creator wrote directly already covers this.
-    if (!claim.detailOf && (live.has(claim.key) || named.has(`${claim.type}:${nameKey(claim.title)}`))) return [claim.key, { state: "accepted" }];
+    if (!claim.detailOf && (keysOf(claim).some((k) => live.has(k)) || named.has(`${claim.type}:${nameKey(claim.title)}`))) return [claim.key, { state: "accepted" }];
     return [claim.key, { state: "pending" }];
   }));
 }

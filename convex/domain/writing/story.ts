@@ -14,6 +14,8 @@ export interface Evidence extends Span { sceneKey: string }
 export interface Claim {
   /** The same for the same subject in every revision, for example `character:marrow`. */
   key: string;
+  /** Other keys the same subject may have been decided under, for example before its full name was given. */
+  aliases?: string[];
   type: CandidateType;
   title: string;
   /** Changes when what is said changes. */
@@ -77,9 +79,39 @@ export const makeClaim = (c: Omit<Claim, "signature" | "reader">, reader = "rule
 });
 const from = (sceneKey: string, { start, end, quote }: Span): Evidence => ({ sceneKey, start, end, quote });
 
+/**
+ * `FOLAKE ADEYEMI (52)` who then speaks as `FOLAKE` is one person. They are joined
+ * only when exactly one introduced name can be meant and the short name has no
+ * introduction of its own.
+ */
+function fullNames(parts: readonly ReadPart[]): (name: string) => string {
+  const introduced = new Map(parts.flatMap((p) => p.reading.introductions.map((i) => [nameKey(i.name), i.name] as const)));
+  const full = new Map<string, string>();
+  for (const key of new Set(parts.flatMap((p) => [...p.reading.people.map((x) => nameKey(x.name)), ...p.reading.relations.flatMap((r) => [nameKey(r.a), nameKey(r.b)])]))) {
+    if (introduced.has(key)) continue;
+    const longer = [...introduced].filter(([k]) => k.startsWith(`${key} `) || k.endsWith(` ${key}`));
+    if (longer.length === 1) full.set(key, longer[0]![1]);
+  }
+  return (name) => full.get(nameKey(name)) ?? name;
+}
+
+/** A model names people as the scene does. Its findings are moved to the person the whole script knows. */
+function withFullNames(claim: Claim, fullName: (name: string) => string): Claim {
+  if (claim.detailOf) {
+    const name = fullName(claim.detailOf.name);
+    return name === claim.detailOf.name ? claim : { ...claim, title: name, fields: { ...claim.fields, name }, detailOf: { ...claim.detailOf, name } };
+  }
+  const names = claim.type === "relationship" ? (claim.fields.characterNames as string[] | undefined) : undefined;
+  const full = names?.map(fullName);
+  if (!full || full.join() === names!.join()) return claim;
+  const pair = full.sort((a, b) => nameKey(a).localeCompare(nameKey(b)));
+  const name = pair.join(" and ");
+  return { ...claim, key: `relationship:${pair.map(nameKey).join("|")}`, aliases: [claim.key], title: name, fields: { ...claim.fields, name, characterNames: pair } };
+}
+
 export function assembleStory(parts: readonly ReadPart[], numbers: ReadonlyMap<string, string> = new Map()): Story {
   const scenes: StoryScene[] = [];
-  const people = new Map<string, StoryPerson & { evidence: Evidence[]; age?: string; spoke: boolean }>();
+  const people = new Map<string, StoryPerson & { evidence: Evidence[]; age?: string; cue?: string; spoke: boolean }>();
   const places = new Map<string, StoryPlace & { evidence: Evidence[] }>();
   const pairs = new Map<string, StoryPair & { evidence: Evidence[]; said?: string }>();
   const claims: Claim[] = [];
@@ -87,6 +119,7 @@ export function assembleStory(parts: readonly ReadPart[], numbers: ReadonlyMap<s
   let day = 1;
   let late = false;
 
+  const fullName = fullNames(parts);
   const person = (name: string) => {
     const key = nameKey(name);
     const found = people.get(key) ?? { key, name, cues: 0, words: 0, sceneKeys: [], evidence: [], spoke: false };
@@ -109,7 +142,7 @@ export function assembleStory(parts: readonly ReadPart[], numbers: ReadonlyMap<s
         if (late && EARLY.test(time)) day++;
         late = LATE.test(time) || (late && !EARLY.test(time));
       }
-      const here = [...new Map([...r.people, ...r.introductions].map((p) => [nameKey(p.name), p.name])).values()];
+      const here = [...new Map([...r.people, ...r.introductions].map((p) => fullName(p.name)).map((name) => [nameKey(name), name])).values()];
       scenes.push({
         key, order: scenes.length + 1, number: numbers.get(key) ?? part.number ?? String(scenes.length + 1),
         heading: part.heading, place: r.place, ...(r.time ? { time: r.time } : {}), day, ...(act ? { act } : {}), people: here,
@@ -123,25 +156,27 @@ export function assembleStory(parts: readonly ReadPart[], numbers: ReadonlyMap<s
         if (r.headingSpan) place.evidence.push(from(key, r.headingSpan));
         places.set(placeKey, place);
       }
-      const talking = r.people.map((p) => p.name);
+      const talking = [...new Set(r.people.map((p) => fullName(p.name)))];
       talking.forEach((a, i) => talking.slice(i + 1).forEach((b) => pair(a, b).sceneKeys.push(key)));
     }
     for (const p of r.introductions) {
       const found = person(p.name);
       if (!found.sceneKeys.includes(key)) found.sceneKeys.push(key);
       // The first description is the introduction; a later one is evidence, and wins only if none came before.
-      if (!found.description) Object.assign(found, { description: p.description, ...(p.age ? { age: p.age } : {}) });
+      if (!found.description && !found.age) Object.assign(found, { ...(p.description ? { description: p.description } : {}), ...(p.age ? { age: p.age } : {}) });
       found.evidence.unshift(from(key, p));
     }
     for (const p of r.people) {
-      const found = person(p.name);
+      const found = person(fullName(p.name));
+      if (nameKey(p.name) !== found.key) found.cue = nameKey(p.name);
       found.cues += p.cues;
       found.words += p.words;
       found.spoke = true;
       if (!found.sceneKeys.includes(key)) found.sceneKeys.push(key);
       found.evidence.push(from(key, p));
     }
-    for (const rel of r.relations) {
+    for (const said of r.relations) {
+      const rel = { ...said, a: fullName(said.a), b: fullName(said.b) };
       const found = pair(rel.a, rel.b);
       if (found.said) continue;
       found.said = `${rel.a} is ${rel.b}’s ${rel.relation}`;
@@ -154,9 +189,9 @@ export function assembleStory(parts: readonly ReadPart[], numbers: ReadonlyMap<s
 
   for (const p of people.values()) {
     claims.push(makeClaim({
-      key: `character:${p.key}`, type: "character", title: p.name,
+      key: `character:${p.key}`, ...(p.cue ? { aliases: [`character:${p.cue}`] } : {}), type: "character", title: p.name,
       fields: { name: p.name, ...(p.age ? { ageRange: p.age } : {}), ...(p.description ? { physicalPresentation: p.description } : {}) },
-      explanation: p.description ? "The script introduces them and gives a description." : `Speaks ${p.cues === 1 ? "once" : `${p.cues} times`} in the script.`,
+      explanation: p.description || p.age ? "The script introduces them." : `Speaks ${p.cues === 1 ? "once" : `${p.cues} times`} in the script.`,
       evidence: p.evidence.slice(0, 4), origin: "extracted", confidence: p.spoke ? 0.95 : 0.75,
       uncertainty: p.spoke ? [] : ["Has not spoken yet."],
     }));
@@ -178,14 +213,14 @@ export function assembleStory(parts: readonly ReadPart[], numbers: ReadonlyMap<s
   }
   claims.push(...beatClaims(scenes, parts));
   // A model's reading never replaces what the rules or the creator's own tags already say.
-  const unique = [...new Map([...parts.flatMap((p) => p.ai?.claims ?? []), ...claims].map((c) => [c.key, c])).values()];
+  const unique = [...new Map([...parts.flatMap((p) => p.ai?.claims ?? []).map((c) => withFullNames(c, fullName)), ...claims].map((c) => [c.key, c])).values()];
   for (const scene of scenes) {
     const summary = parts.find((p) => p.key === scene.key)?.ai?.summary;
     if (summary && scene.summaryFrom !== "synopsis") Object.assign(scene, { summary, summaryFrom: "ai" });
   }
   return {
     scenes, claims: unique,
-    people: [...people.values()].map(({ evidence: _, age: _a, spoke: _s, ...p }) => p).sort((a, b) => b.cues - a.cues),
+    people: [...people.values()].map(({ evidence: _, age: _a, cue: _c, spoke: _s, ...p }) => p).sort((a, b) => b.cues - a.cues),
     places: [...places.values()].map(({ evidence: _, ...p }) => p),
     pairs: [...pairs.values()].map(({ evidence: _, said: _s, ...p }) => p).filter((p) => p.relation || p.sceneKeys.length)
       .sort((a, b) => b.sceneKeys.length - a.sceneKeys.length),

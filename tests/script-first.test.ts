@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { convexTest } from "convex-test";
 import type { FunctionReturnType } from "convex/server";
-import { v } from "convex/values";
-import { internalAction } from "../convex/_generated/server";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
@@ -10,11 +8,9 @@ import schema from "../convex/schema";
 const modules: Record<string, () => Promise<unknown>> = {
   "./_generated/api.js": () => import("../convex/_generated/api.js"),
   ...Object.fromEntries(
-    ["projects", "canon", "interpret", "fragments", "snapshot", "compilerPersistence", "writing", "workspace", "story", "reader", "preferences"]
+    ["projects", "canon", "interpret", "fragments", "snapshot", "compilerPersistence", "writing", "workspace", "story", "reader", "readerAction", "preferences"]
       .map((name) => [`./${name}.js`, () => import(`../convex/${name}.ts`)]),
   ),
-  // Stands in for the only code that calls the provider, so tests never do.
-  "./readerAction.js": () => Promise.resolve({ run: internalAction({ args: { runId: v.id("aiRuns"), prompt: v.string() }, handler: async () => {} }) }),
 };
 
 const SCRIPT = `INT. LIGHTHOUSE - NIGHT
@@ -55,8 +51,18 @@ async function project(t: ReturnType<typeof setup>, text = SCRIPT, subject = "ow
   const fact = async (name: string) => (await look()).facts.find((f) => f.name === name);
   return { as, ...ids, look, claimOf, decide, write, fact };
 }
-beforeEach(() => { jest.useFakeTimers(); });
-afterEach(() => { jest.useRealTimers(); delete process.env.ANTHROPIC_API_KEY; });
+/** Requests that would have left the server. Nothing in these tests reaches the network. */
+let sent: { url: string; body: string }[] = [];
+const realFetch = globalThis.fetch;
+beforeEach(() => {
+  jest.useFakeTimers();
+  sent = [];
+  globalThis.fetch = Object.assign(async (url: unknown, init?: RequestInit) => {
+    sent.push({ url: String(url), body: String(init?.body) });
+    return new Response("{}", { status: 400 });
+  }, { preconnect: realFetch.preconnect });
+});
+afterEach(() => { jest.useRealTimers(); globalThis.fetch = realFetch; delete process.env.ANTHROPIC_API_KEY; });
 
 describe("writing first", () => {
   test("a new project opens straight into a saved script, with no premise or beats asked for", async () => {
@@ -164,7 +170,7 @@ describe("decisions", () => {
     const p = await project(setup());
     const seen = p.claimOf(await p.look(), "character:marrow")!;
     await p.write(SCRIPT.replace("60s", "20s"));
-    expect(p.as.mutation(api.story.decideClaims, { documentId: p.documentId, items: [{ claimKey: seen.key, signature: seen.signature, action: "approve" }] }))
+    await expect(p.as.mutation(api.story.decideClaims, { documentId: p.documentId, items: [{ claimKey: seen.key, signature: seen.signature, action: "approve" }] }))
       .rejects.toThrow("The script changed");
     expect((await p.look()).facts).toHaveLength(0);
   });
@@ -290,6 +296,8 @@ describe("ownership", () => {
       listDocuments: () => x.query(api.writing.listDocuments, { projectId }),
       getDocument: () => x.query(api.writing.getDocument, { documentId }),
       loadDraft: () => x.query(api.writing.loadDraft, { documentId }),
+      firstPage: () => x.query(api.writing.firstPage, { documentId }),
+      setMarking: () => x.mutation(api.writing.setMarking, { documentId, on: true }),
       saveDraft: () => x.mutation(api.writing.saveDraft, { documentId, baseVersion: 1, text: "x", saveId: "x" }),
       listRevisions: () => x.query(api.writing.listRevisions, { documentId }),
       getRevision: () => x.query(api.writing.getRevision, { documentId, number: 1 }),
@@ -340,6 +348,10 @@ describe("ownership", () => {
 });
 
 describe("AI reading", () => {
+  // The provider's library refuses to start where there is a page, and the server has none.
+  const page = Object.getOwnPropertyDescriptor(globalThis, "window")!;
+  beforeEach(() => { Object.defineProperty(globalThis, "window", { value: undefined, configurable: true, writable: true }); });
+  afterEach(() => { Object.defineProperty(globalThis, "window", page); });
   const answer = (scenes: { id: string; findings: Record<string, string>[] }[]) => ({
     scenes: scenes.map((s) => ({
       id: s.id, summary: "Marrow tends the lamp.",
@@ -355,6 +367,10 @@ describe("AI reading", () => {
     expect(await t.mutation(internal.reader.begin, { runId: row._id })).toBe(false);
     await during?.();
     await t.mutation(internal.reader.finish, { runId: row._id, answer: make(row.scenes.map((s) => s.key)) });
+    // The scheduled call finds the run already taken, so it sends nothing. It must not be left waiting:
+    // in Bun a zero-delay fake timer that never runs stops every later one in the same process.
+    await t.finishAllScheduledFunctions(jest.runAllTimers);
+    expect(sent).toEqual([]);
     return (await t.run((ctx) => ctx.db.get(row._id)))!;
   }
 
@@ -373,7 +389,9 @@ describe("AI reading", () => {
     // Permission withdrawn before it was sent.
     await p.as.mutation(api.reader.setConsent, { projectId: p.projectId, allowed: false });
     const [row] = await t.run((ctx) => ctx.db.query("aiRuns").collect());
-    expect(await t.mutation(internal.reader.begin, { runId: row!._id })).toBe(false);
+    await t.finishAllScheduledFunctions(jest.runAllTimers);
+    expect(sent).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.get(row!._id))).toMatchObject({ status: "failed", error: expect.stringContaining("turned off") });
   });
 
   test("keeps only findings whose quote is in the scene, as suggestions with their source", async () => {
@@ -404,6 +422,20 @@ describe("AI reading", () => {
     const p = await project(t);
     await run(t, p, ([first]) => answer([{ id: first!, findings: [{ subject: "Marrow", quote: "trims the wick" }] }]),
       () => p.write(SCRIPT.replace("trims the wick", "lights the lamp")));
+    expect((await p.look()).claims.some((c) => c.reader !== "rules")).toBe(false);
+  });
+
+  test("a permitted request is sent once, and a refused one says so", async () => {
+    const t = setup();
+    const p = await project(t);
+    process.env.ANTHROPIC_API_KEY = "test-only";
+    await p.as.mutation(api.reader.setConsent, { projectId: p.projectId, allowed: true });
+    await p.as.mutation(api.reader.request, { documentId: p.documentId, requestKey: "once" });
+    await t.finishAllScheduledFunctions(jest.runAllTimers);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toContain("trims the wick by touch");
+    const [row] = await t.run((ctx) => ctx.db.query("aiRuns").collect());
+    expect(row).toMatchObject({ status: "failed", error: "The AI service did not accept the request." });
     expect((await p.look()).claims.some((c) => c.reader !== "rules")).toBe(false);
   });
 

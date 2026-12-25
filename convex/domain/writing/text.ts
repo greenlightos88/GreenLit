@@ -152,3 +152,18 @@ export function hashText(text: string): string {
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36).padStart(11, "0");
   }).join("");
 }
+
+/** The smallest edits, in character positions, that turn one text into another. */
+export function textChanges(before: string, after: string): { from: number; to: number; insert: string }[] {
+  const [a, b] = [before.split("\n"), after.split("\n")];
+  const starts = [0];
+  for (const line of a) starts.push(starts.at(-1)! + line.length + 1);
+  return hunks(a, b).map((h) => {
+    const lines = b.slice(h.bFrom, h.bTo);
+    const insert = lines.join("\n");
+    if (h.aTo < a.length) return { from: starts[h.aFrom]!, to: starts[h.aTo]!, insert: lines.length ? `${insert}\n` : "" };
+    // The last line has no break after it, so the break before it is taken instead.
+    if (h.aFrom === 0) return { from: 0, to: before.length, insert };
+    return { from: starts[h.aFrom]! - 1, to: before.length, insert: lines.length ? `\n${insert}` : "" };
+  });
+}

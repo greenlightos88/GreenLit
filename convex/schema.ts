@@ -560,6 +560,8 @@ export default defineSchema({
     nextScene: v.number(),
     words: v.number(),
     pages: v.number(),
+    // The revision the creator is marking changes from, and its name.
+    marking: v.optional(v.object({ from: v.number(), name: v.string() })),
     // Set while a reading of the script is due.
     readingDueAt: v.optional(v.number()),
     readingError: v.optional(v.string()),

@@ -6,7 +6,7 @@ import { bare, classify, clean, speaker } from "./lines";
 import type { DocumentKind } from "./scenes";
 
 /** Raise this when the rules change, so stored readings are made again. */
-export const READER_VERSION = "rules-1";
+export const READER_VERSION = "rules-2";
 
 export interface Span { start: number; end: number; quote: string }
 export interface SceneReading {
@@ -32,8 +32,9 @@ const TAGS: Record<string, NoteTag> = {
   premise: "premise", logline: "premise", theme: "theme", rule: "world-rule", "world rule": "world-rule",
 };
 const TAG_NAMES = Object.keys(TAGS).join("|");
-const CAPS = "\\p{Lu}[\\p{Lu}\\p{N}'’.\\-]*(?: \\p{Lu}[\\p{Lu}\\p{N}'’.\\-]*){0,3}";
-const NAME = "\\p{Lu}[\\p{L}'’\\-]+(?: \\p{Lu}[\\p{L}'’\\-]+){0,2}";
+// Marks are included because a letter such as Ẹ́ is written with a separate accent.
+const CAPS = "\\p{Lu}[\\p{Lu}\\p{M}\\p{N}'’.\\-]*(?: \\p{Lu}[\\p{Lu}\\p{M}\\p{N}'’.\\-]*){0,3}";
+const NAME = "\\p{Lu}[\\p{L}\\p{M}'’\\-]+(?: \\p{Lu}[\\p{L}\\p{M}'’\\-]+){0,2}";
 const NOT_PEOPLE = /^(THE END|END|FADE|CUT|TITLE|SUPER|INTERCUT|MONTAGE|FLASHBACK|CONTINUED|MORE|INSERT|BACK TO)\b/;
 
 /** `MARROW` → `Marrow`. A name already in mixed case is the writer's spelling, so it stays. */
@@ -113,15 +114,28 @@ function readScreenplay(text: string): SceneReading {
   return out;
 }
 
-/** `MARROW (60s, wool coat)`: the usual way a script introduces someone. */
+/**
+ * `MARROW (60s, wool coat)` or `MARROW (60s), wool coat, waits.`: the usual ways a
+ * script introduces someone. In the second, the last part is what they do, so it is left out.
+ */
 function findIntroductions(line: string, at: number, out: SceneReading) {
-  for (const m of line.matchAll(new RegExp(`(?<![\\p{L}])(${CAPS}),?\\s*\\(([^)]{1,200})\\)`, "gu"))) {
+  for (const m of line.matchAll(new RegExp(`(?<![\\p{L}\\p{M}])(${CAPS}),?\\s*\\(([^)]{1,200})\\)`, "gu"))) {
     const name = m[1]!.replace(/^(?:A|THE|AND)\s+/, "").replace(/[.,-]+$/, "");
     if (name.length < 2 || NOT_PEOPLE.test(name)) continue;
     const age = m[2]!.match(/\b(\d{1,2}0s|(?:early|mid|late)[ -]?\d{1,2}0s|\d{1,3}|teens?|toddler)\b/i)?.[0];
+    let description = m[2]!.trim();
+    if (age && description.startsWith(age)) description = description.slice(age.length).replace(/^[\s,;.]+/, "");
+    let end = m.index + m[0].length;
+    if (!description) {
+      const after = line.slice(end).match(/^,\s*([^.!?]+)/);
+      const parts = after?.[1]!.split(/,\s*/).slice(0, -1).join(", ") ?? "";
+      if (parts && line.slice(end).includes(parts)) {
+        description = parts;
+        end += line.slice(end).indexOf(parts) + parts.length;
+      }
+    }
     out.introductions.push({
-      name: displayName(name), description: m[2]!.trim(), ...(age ? { age } : {}),
-      quote: m[0], start: at + m.index, end: at + m.index + m[0].length,
+      name: displayName(name), description, ...(age ? { age } : {}), quote: line.slice(m.index, end), start: at + m.index, end: at + end,
     });
   }
 }

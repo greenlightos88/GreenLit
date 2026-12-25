@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import {
-  checkText, cleanTitle, createDocumentRow, headOf, makeRevision, openDocument, openProject, revisionOf, revisionText, writeHead,
+  checkText, cleanTitle, createDocumentRow, headOf, makeRevision, openDocument, openProject, partText, revisionOf, revisionText, writeHead,
 } from "./writingStore";
 import type { Document } from "./writingStore";
 
@@ -48,7 +48,7 @@ export const updateDocument = mutation({
 
 const summary = (d: Document) => ({
   _id: d._id, projectId: d.projectId, title: d.title, kind: d.kind, isMain: d.isMain, words: d.words, pages: d.pages,
-  headVersion: d.headVersion, currentRevision: d.currentRevision, updatedAt: d.updatedAt,
+  marking: d.marking ?? null, headVersion: d.headVersion, currentRevision: d.currentRevision, updatedAt: d.updatedAt,
   deletedAt: d.deletedAt ?? null, readingError: d.readingError ?? null, reading: d.readingDueAt !== undefined,
 });
 
@@ -76,6 +76,17 @@ export const loadDraft = query({
     await openDocument(ctx, args.documentId);
     const { text, version, savedAt } = await headOf(ctx, args.documentId);
     return { text, version, savedAt };
+  },
+});
+
+/** The opening of the latest revision, for a preview that does not carry the whole script. */
+export const firstPage = query({
+  args: { documentId },
+  handler: async (ctx, args) => {
+    const { document } = await openDocument(ctx, args.documentId);
+    const revision = await revisionOf(ctx, document._id, document.currentRevision);
+    const texts = await Promise.all((revision?.parts ?? []).slice(0, 4).map((p) => partText(ctx, document._id, p.hash)));
+    return texts.join("\n").slice(0, 4_000);
   },
 });
 
@@ -149,6 +160,26 @@ export const nameRevision = mutation({
   handler: async (ctx, args) => {
     const { document, userId } = await openDocument(ctx, args.documentId);
     return makeRevision(ctx, document._id, { reason: "named", userId, label: cleanTitle(args.label) });
+  },
+});
+
+const COLOURS = ["Blue", "Pink", "Yellow", "Green", "Goldenrod", "Buff", "Salmon", "Cherry"];
+
+/** Starts or ends a marked revision. While one is open, changed lines get a star on screen and on paper. */
+export const setMarking = mutation({
+  args: { documentId, on: v.boolean() },
+  handler: async (ctx, args) => {
+    const { document, userId } = await openDocument(ctx, args.documentId);
+    if (!args.on) {
+      await ctx.db.patch(document._id, { marking: undefined });
+      return null;
+    }
+    const begun = (await ctx.db.query("writingRevisions").withIndex("by_document", (q) => q.eq("documentId", document._id)).collect())
+      .filter((r) => r.label?.endsWith(" revision began")).length;
+    const name = COLOURS[begun % COLOURS.length]!;
+    const from = await makeRevision(ctx, document._id, { reason: "named", userId, label: `${name} revision began` });
+    await ctx.db.patch(document._id, { marking: { from, name } });
+    return name;
   },
 });
 
