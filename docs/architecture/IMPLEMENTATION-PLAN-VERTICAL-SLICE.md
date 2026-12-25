@@ -1,5 +1,10 @@
 # Implementation Plan — Authenticated Vertical Slice
 
+> **Historical plan.** PR-1 to PR-3 shipped, with `ownerUserId` in place of the
+> `ownerId` named below. PR-4 (outside recipients) and PR-5 (agent identity) were
+> not built. For current work see
+> [CURRENT_MILESTONE.md](../governance/CURRENT_MILESTONE.md).
+
 > Goal: prove one **end-to-end authenticated, owner-scoped** path through the
 > real Convex backend — a browser user who signs in, saves a project, and reads
 > back **only their own** projects — while adopting the identity taxonomy and

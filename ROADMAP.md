@@ -2,7 +2,7 @@
 
 Milestones are defined by creator-visible capability.
 
-## Foundation — Complete
+## Foundation — Complete (sign-in, ownership, compiler)
 
 The current repository demonstrates:
 
@@ -12,7 +12,8 @@ The current repository demonstrates:
 - compiler and delivery architecture;
 - provenance and quality gates;
 - regression coverage;
-- professional workspaces and export foundations.
+- screen designs for the workspaces, filled with sample data;
+- export adapters, used so far only on sample data.
 
 ## Vertical Slice 1 — Idea to Canon to Artifact
 
@@ -27,7 +28,10 @@ The creator can:
 7. create an immutable Canon Snapshot;
 8. compile a professional artifact from that snapshot.
 
-This is the immediate implementation milestone.
+**Status: works, with gaps.** All eight steps run on Develop. Still missing: correcting
+or removing something already approved, returning to deferred proposals, and any
+way for the Pitch Document to pass its readiness check. See
+[Known limitations](./docs/KNOWN_LIMITATIONS.md).
 
 ## Milestone 2 — Multimodal Creative Aperture
 

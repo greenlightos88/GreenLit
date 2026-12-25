@@ -16,7 +16,8 @@ operational setup for a development or production deployment.
 
 ## 2. Convex deployment environment
 
-Set the issuer domain in the Convex deployment (never commit it):
+Run `bunx convex dev` once to create the deployment; it stops and asks for this
+variable. Then set the issuer domain in the Convex deployment (never commit it):
 
 ```bash
 bunx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev
@@ -27,7 +28,8 @@ match the token audience from the integration/template.
 
 ## 3. Frontend environment
 
-Copy `.env.example` to `.env.local` (gitignored) and fill in:
+`convex dev` creates `.env.local` (gitignored) with `VITE_CONVEX_URL`. Add the
+Clerk key, or copy `.env.example` and fill in both:
 
 ```
 VITE_CONVEX_URL=<your Convex deployment URL>
@@ -74,7 +76,18 @@ repo typechecks without running codegen first.
   awaits a deliberate CI credential/deployment strategy); regeneration is a
   documented developer step.
 
+## Working locally without a Convex account
+
+`CONVEX_AGENT_MODE=anonymous bunx convex dev` runs the backend on your machine.
+Use `convex` 1.48.0 or newer: earlier versions let a malicious website run code
+on your computer in this mode
+([GHSA-qw8j-4xj7-6f28](https://github.com/advisories/GHSA-qw8j-4xj7-6f28)). The
+local backend listens on all network interfaces, so avoid untrusted networks.
+
 ## Common misconfiguration
+
+If `convex dev` or `convex deploy` reports `Cannot find name 'process'`, check
+that `convex/tsconfig.json` is present; it supplies the needed types.
 
 If every call is unauthenticated, check that the Clerk integration/template
 audience and `auth.config.ts` `applicationID` are both `convex`, and that

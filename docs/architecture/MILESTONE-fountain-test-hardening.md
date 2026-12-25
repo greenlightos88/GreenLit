@@ -1,5 +1,8 @@
 # Milestone — pure-domain test hardening
 
+> **Historical record** of the completed pure-domain tests work, July 24, 2026. Versions and
+> test counts below were true then and are not maintained.
+
 - **Type:** test coverage only (within the independent-work boundary: "tests").
 - **Branch:** `claude/test-fountain-hardening` (off `master`).
 - **Touches:** `tests/` only (plus this doc). **No** production code, schema,

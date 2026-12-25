@@ -24,12 +24,22 @@ const api = anyApi as unknown as {
   exports: {
     queueExport: FunctionReference<"mutation">;
   };
+  fragments: { getFragment: FunctionReference<"query"> };
+  canon: { listCanonEvents: FunctionReference<"query">; listCanonObjects: FunctionReference<"query"> };
+  projects: { saveProjectSnapshot: FunctionReference<"mutation"> };
+  compilerPersistence: { createDeliveryRoom: FunctionReference<"mutation"> };
+  snapshot: { getCanonSnapshot: FunctionReference<"query"> };
 };
 
 const modules: Record<string, () => Promise<unknown>> = {
   "./_generated/api.js": () => Promise.resolve({}),
   "./reviews.js": () => import("../convex/reviews"),
   "./exports.js": () => import("../convex/exports"),
+  "./fragments.js": () => import("../convex/fragments"),
+  "./canon.js": () => import("../convex/canon"),
+  "./snapshot.js": () => import("../convex/snapshot"),
+  "./projects.js": () => import("../convex/projects"),
+  "./compilerPersistence.js": () => import("../convex/compilerPersistence"),
   "./identity.js": () => import("../convex/identity"),
 };
 
@@ -71,7 +81,7 @@ async function seed(t: T) {
       accessLevel: "read-only", downloadPermission: false, commentPermission: false,
       createdAt: 0,
     });
-    return { ownerId, otherId, projectId, documentId, documentVersionId, otherRoomId };
+    return { ownerId, otherId, projectId, snapshotId, documentId, documentVersionId, otherRoomId };
   });
 }
 
@@ -206,5 +216,53 @@ describe("Issue #11 — exports.ts owner authorization", () => {
     await expect(
       t.mutation(api.exports.queueExport, { documentId, format: "pdf" }),
     ).rejects.toThrow(/authenticated/i);
+  });
+});
+
+describe("story content is owner-only", () => {
+  test("another user and a signed-out caller cannot read a fragment, canon, or snapshot", async () => {
+    const t = setup();
+    const { ownerId, projectId, snapshotId } = await seed(t);
+    const fragmentId = await t.run((ctx) =>
+      ctx.db.insert("fragments", {
+        projectId, text: "Secret idea", sourceType: "note",
+        createdByUserId: ownerId, sourceVersion: 1, createdAt: 0,
+      }),
+    );
+    const reads = [
+      [api.fragments.getFragment, { fragmentId }],
+      [api.canon.listCanonEvents, { projectId }],
+      [api.canon.listCanonObjects, { projectId }],
+      [api.snapshot.getCanonSnapshot, { snapshotId }],
+    ] as const;
+    for (const [fn, args] of reads) {
+      expect(await t.withIdentity({ subject: "owner-a" }).query(fn, args)).not.toBeNull();
+      await expect(t.withIdentity({ subject: "owner-b" }).query(fn, args)).rejects.toThrow(/forbidden/i);
+      await expect(t.query(fn, args)).rejects.toThrow(/not authenticated/i);
+    }
+  });
+
+  test("another user cannot overwrite a project or open a delivery room for its document", async () => {
+    const t = setup();
+    const { projectId, snapshotId, documentId } = await seed(t);
+    const intruder = t.withIdentity({ subject: "owner-b" });
+
+    await expect(
+      intruder.mutation(api.projects.saveProjectSnapshot, {
+        projectId, title: "Taken over", meta: {}, objects: [],
+      }),
+    ).rejects.toThrow(/forbidden/i);
+    await expect(
+      intruder.mutation(api.compilerPersistence.createDeliveryRoom, {
+        projectId, documentId, snapshotId, frozenDocument: {}, label: "v1", roomName: "Room",
+        recipientName: "R", commentPermission: false, downloadPermission: false,
+      }),
+    ).rejects.toThrow(/forbidden/i);
+
+    await t.run(async (ctx) => {
+      expect((await ctx.db.get(projectId))?.title).toBe("P");
+      const rooms = await ctx.db.query("deliveryRooms").collect();
+      expect(rooms.filter((room) => room.projectId === projectId)).toEqual([]);
+    });
   });
 });

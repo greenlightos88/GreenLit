@@ -89,13 +89,16 @@ export function buildThemes(
       {
         sectionType: "themes",
         title: "Themes",
+        // An approved theme may only be a word so far: show it, and report the
+        // unwritten statement as a gap instead of emitting an empty block.
         blocks: themes.map((t) => ({
           origin: t.origin,
           label: t.name,
-          text: t.statement,
-          sources: [ref(t, "statement")],
+          text: t.statement || t.name,
+          sources: [ref(t, t.statement ? "statement" : "name")],
           truthStatus: t.truthStatus,
         })),
+        missing: themes.filter((t) => !t.statement).map((t) => `${t.name}: theme statement`),
       },
       ctx.now,
     ),

@@ -1,5 +1,10 @@
 # Repository Discovery — Identity, Authorization, and Data Access
 
+> **Historical, superseded.** This describes the code before July 24, 2026.
+> Authentication, authorization, and `convex/_generated` now exist. For current
+> behavior see [ARCHITECTURE.md](../ARCHITECTURE.md) and
+> [ADR-0002](./ADR-0002-IDENTITY-AND-AUTHORIZATION.md).
+
 > Status: complete. Produced by direct inspection of the working tree at branch
 > `claude/greenlit-local-setup-nalwgh`. No schema or code was modified during
 > discovery. This document is the factual baseline for

@@ -1,34 +1,31 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   RouterProvider,
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
 } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { ClerkProvider } from "@clerk/react";
+import { ClerkProvider, useAuth } from "@clerk/react";
 import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
-import App from "./App";
-import { AppShell } from "./app/AppShell";
-import { OverviewPage } from "./pages/OverviewPage";
-import { DevelopPage } from "./pages/DevelopPage";
-import { ProjectsPage } from "./pages/ProjectsPage";
-import { ScreenplayPage } from "./pages/ScreenplayPage";
-import { DeliveryPage } from "./pages/DeliveryPage";
-import { SettingsPage } from "./pages/SettingsPage";
 import { readAuthConfig } from "./auth/config";
 import { AuthBoundary } from "./auth/AuthBoundary";
 import { ConfigError } from "./auth/ConfigError";
 import { useAuthForConvex } from "./auth/useAuthForConvex";
 import "./styles.css";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { staleTime: 30_000, refetchOnWindowFocus: false },
-  },
-});
+// The signed-out screen needs none of the workspace, so the shell and each page
+// load on demand. Pages load on hover or focus, before the click lands.
+const AppShell = lazyRouteComponent(() => import("./app/AppShell"), "AppShell");
+const OverviewPage = lazyRouteComponent(() => import("./pages/OverviewPage"), "OverviewPage");
+const DevelopPage = lazyRouteComponent(() => import("./pages/DevelopPage"), "DevelopPage");
+const ProjectsPage = lazyRouteComponent(() => import("./pages/ProjectsPage"), "ProjectsPage");
+const ScreenplayPage = lazyRouteComponent(() => import("./pages/ScreenplayPage"), "ScreenplayPage");
+const App = lazyRouteComponent(() => import("./App"));
+const DeliveryPage = lazyRouteComponent(() => import("./pages/DeliveryPage"), "DeliveryPage");
+const SettingsPage = lazyRouteComponent(() => import("./pages/SettingsPage"), "SettingsPage");
 
 const rootRoute = createRootRoute({ component: AppShell });
 const overviewRoute = createRoute({
@@ -75,7 +72,7 @@ const routeTree = rootRoute.addChildren([
   deliveryRoute,
   settingsRoute,
 ]);
-const router = createRouter({ routeTree });
+const router = createRouter({ routeTree, defaultPreload: "intent" });
 
 declare module "@tanstack/react-router" {
   interface Register {
@@ -83,19 +80,19 @@ declare module "@tanstack/react-router" {
   }
 }
 
+/** Fetches the current page's code once Clerk reports a session, while the Convex
+ * token and provisioning are still in flight. Its queries still wait for both. */
+function WorkspacePreload() {
+  const { isSignedIn } = useAuth();
+  useEffect(() => {
+    if (isSignedIn) void router.load();
+  }, [isSignedIn]);
+  return null;
+}
+
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("GreenlightOS root element was not found.");
 const root = createRoot(rootElement);
-
-/** The authenticated application: existing providers, mounted only after the
- * user is signed in and provisioned. */
-function ApplicationProviders() {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  );
-}
 
 try {
   const config = readAuthConfig();
@@ -103,9 +100,10 @@ try {
   root.render(
     <StrictMode>
       <ClerkProvider publishableKey={config.clerkPublishableKey} afterSignOutUrl="/">
+        <WorkspacePreload />
         <ConvexProviderWithClerk client={convex} useAuth={useAuthForConvex}>
           <AuthBoundary>
-            <ApplicationProviders />
+            <RouterProvider router={router} />
           </AuthBoundary>
         </ConvexProviderWithClerk>
       </ClerkProvider>

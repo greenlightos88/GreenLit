@@ -2,6 +2,30 @@
 
 GreenLight is a Creative Intelligence Operating System. The Production Intelligence Compiler is a downstream subsystem within a larger authorship-preserving lifecycle.
 
+## What runs today
+
+The rest of this document describes the intended design. This section describes the code.
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    D["Develop screen<br/>(your data)"]
+    O["Other six screens and Assistant<br/>(sample data)"]
+  end
+  C["Clerk<br/>who you are"] -- "signed token" --> D
+  D -- "queries and changes" --> G["Ownership check<br/>assertProjectAccess"]
+  subgraph Convex
+    G --> F["Fragments"] --> I["Word-rule interpreter"] --> K["Candidates"]
+    K -- "your decision" --> N["Canon + event log"] --> S["Snapshot"] --> P["Compiler + quality gates"] --> T["Saved document"]
+  end
+  O -- "same compiler code,<br/>run in the browser" --> X["Sample preview and exports"]
+```
+
+- `convex/domain/` is pure code shared by the server and the browser. Everything else in `convex/` is server-only.
+- Every public server function that takes an id calls `assertProjectAccess`, directly or through its parent record.
+- `saveProjectSnapshot` also accepts whole objects marked canonical, without a Candidate or an event. That is an exception to Canon law; see [the audit](./AUDIT-2026-12-25.md), item A4.
+- Approval, delivery, review-note, and export functions exist on the server, but no screen calls them.
+
 ## System flow
 
 ```text
@@ -96,7 +120,7 @@ The cultural gate is a routing mechanism for human consultation, never an automa
 
 ## UI state boundary
 
-Zustand stores only ephemeral chamber controls such as selected section, inspector tab, audience, and preview mode. Persistent project, canon, document, delivery, and review state belongs to Convex. TanStack Query is configured for future non-Convex service adapters; Convex realtime subscriptions remain the source for persistent domain data.
+Zustand stores only ephemeral chamber controls such as selected section, inspector tab, audience, and preview mode. Persistent project, canon, document, delivery, and review state belongs to Convex. Convex realtime subscriptions are the only source of persistent domain data in the browser.
 
 The Three.js field is ambient navigation context. Its render loop stays within React Three Fiber’s imperative frame callback and opts out of React Compiler memoization. The document editor itself uses conventional accessible HTML controls.
 

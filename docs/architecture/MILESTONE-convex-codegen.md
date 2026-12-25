@@ -1,5 +1,8 @@
 # Milestone — Convex typed codegen committed
 
+> **Historical record** of the completed typed Convex client work, July 24, 2026. Versions and
+> test counts below were true then and are not maintained.
+
 Replaces the temporary path-based bootstrap reference with the typed
 `api.users.bootstrap`, backed by committed official `convex/_generated`.
 Resolves KNOWN_LIMITATIONS' prior "generated code not committed" item.

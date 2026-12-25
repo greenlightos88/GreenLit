@@ -2,6 +2,7 @@ import { mutationGeneric as mutation, queryGeneric as query } from "convex/serve
 import { v } from "convex/values";
 import type { GenericId } from "convex/values";
 import { assertProjectAccess } from "./identity";
+import { toCompilerFields } from "./domain/interpret/canonize";
 
 /**
  * Immutable Canon Snapshot creation (Phase 7). Freezes the approved canonical
@@ -15,19 +16,22 @@ type Row = Record<string, unknown>;
 
 function toSnapshotObject(o: Row): Row {
   const data = (o.data ?? {}) as Record<string, unknown>;
-  const { __provenance, ...fields } = data;
+  const { __provenance, ...stored } = data;
+  const fields = toCompilerFields(String(o.kind), String(o.name), stored);
   return {
+    // Free-form fields first: the row columns below are authoritative, so
+    // proposal data and creator edits can never replace them.
+    ...fields,
     id: String(o.objectKey),
     kind: String(o.kind),
     projectId: String(o.projectId),
     version: Number(o.version),
     truthStatus: String(o.truthStatus),
     origin: String(o.origin),
-    sources: [],
+    sources: Array.isArray(fields.sources) ? fields.sources : [],
     createdAt: Number(o.createdAt),
     updatedAt: Number(o.updatedAt),
     name: String(o.name),
-    ...fields,
     __provenance,
   };
 }

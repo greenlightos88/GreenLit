@@ -74,3 +74,24 @@ export function buildCanonicalObject(params: {
     isMeta: params.candidateType === "premise",
   };
 }
+
+/**
+ * Translate canonical row fields into the shape the compiler's ProjectObject
+ * types require. The interpreter proposes `location` without a `headingName`
+ * and `world-rule` text under `statement`; the compiler reads `headingName` and
+ * `rule`. Applied when a snapshot is frozen, so already-approved rows compile
+ * too. Only renames or re-cases approved values; it never adds a new claim.
+ */
+export function toCompilerFields(
+  kind: string,
+  name: string,
+  fields: Record<string, unknown>,
+): Record<string, unknown> {
+  if (kind === "location" && str(fields.headingName) === undefined) {
+    return { ...fields, headingName: name.toUpperCase() };
+  }
+  if (kind === "world-rule" && str(fields.rule) === undefined) {
+    return { ...fields, rule: str(fields.statement) ?? name };
+  }
+  return fields;
+}
