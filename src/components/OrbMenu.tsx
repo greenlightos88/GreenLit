@@ -1,6 +1,7 @@
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useNavigate } from "@tanstack/react-router";
+import { useInView, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { createAdaptiveRenderer } from "@/graphics/adaptiveRenderer";
@@ -49,19 +50,22 @@ function NodeLabel({ text, position }: { text: string; position: [number, number
 
 interface OrbSceneProps {
   selected: number;
+  /** Reduced motion: the orb turns only while it is dragged. */
+  still: boolean;
   onSelect: (index: number) => void;
   onOpen: (index: number) => void;
 }
 
-function OrbScene({ selected, onSelect, onOpen }: OrbSceneProps) {
+function OrbScene({ selected, still, onSelect, onOpen }: OrbSceneProps) {
   "use no memo";
+  const invalidate = useThree((state) => state.invalidate);
   const group = useRef<THREE.Group>(null);
   const dragging = useRef(false);
   const previous = useRef({ x: 0, y: 0 });
   const velocity = useRef({ x: 0, y: .08 });
 
   useFrame((_, delta) => {
-    if (!group.current) return;
+    if (!group.current || still) return;
     if (!dragging.current) {
       group.current.rotation.y += velocity.current.y * delta;
       group.current.rotation.x += velocity.current.x * delta;
@@ -84,6 +88,7 @@ function OrbScene({ selected, onSelect, onOpen }: OrbSceneProps) {
     group.current.rotation.x = THREE.MathUtils.clamp(group.current.rotation.x, -.8, .8);
     velocity.current = { x: dy * .01, y: dx * .012 };
     previous.current = { x: event.clientX, y: event.clientY };
+    invalidate();
   };
   const stopDrag = (event: ThreeEvent<PointerEvent>) => {
     dragging.current = false;
@@ -146,6 +151,9 @@ function OrbScene({ selected, onSelect, onOpen }: OrbSceneProps) {
 export function OrbMenu() {
   const [selected, setSelected] = useState(2);
   const navigate = useNavigate();
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(canvasRef);
+  const still = useReducedMotion() ?? false;
   const node = orbNodes[selected] ?? orbNodes[0];
   if (!node) return null;
   const open = (index: number) => {
@@ -154,12 +162,12 @@ export function OrbMenu() {
   };
   return (
     <div className="orb-menu">
-      <div className="orb-canvas" aria-label="Interactive project navigation. Drag to rotate, or use the menu below.">
+      <div ref={canvasRef} className="orb-canvas" aria-label="Interactive project navigation. Drag to rotate, or use the menu below.">
         <div className="orb-static-guide" aria-hidden="true">
           {orbNodes.map((item, index) => <i key={item.to} className={selected === index ? "active" : ""} />)}
         </div>
-        <Canvas camera={{ position: [0, 0, 7.25], fov: 43 }} dpr={[1, 1.5]} gl={createAdaptiveRenderer} fallback={<div className="orb-fallback">3D navigation unavailable</div>}>
-          <OrbScene selected={selected} onSelect={setSelected} onOpen={open} />
+        <Canvas frameloop={!inView ? "never" : still ? "demand" : "always"} camera={{ position: [0, 0, 7.25], fov: 43 }} dpr={[1, 1.5]} gl={createAdaptiveRenderer} fallback={<div className="orb-fallback">3D navigation unavailable</div>}>
+          <OrbScene selected={selected} still={still} onSelect={setSelected} onOpen={open} />
         </Canvas>
         <div className="orb-instruction"><span>Drag</span> to explore · select a node to enter</div>
       </div>
