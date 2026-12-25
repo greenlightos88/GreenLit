@@ -279,10 +279,10 @@ export function buildCharacterSections(
       const ending = fieldBlocks(c, [["endingState", "Ending state"]]);
       blocks.push(...ending.blocks);
     }
-    const sceneCount = objectsOfKind(snapshot, "scene").filter((s) =>
-      s.characterIds.includes(c.id),
-    ).length;
-    blocks.push(
+    const scenes = objectsOfKind(snapshot, "scene");
+    const sceneCount = scenes.filter((s) => s.characterIds.includes(c.id)).length;
+    // Without scene objects the count would read as "appears in 0 scenes", which is not known.
+    if (scenes.length > 0) blocks.push(
       generated(`${c.name} appears in ${sceneCount} scene${sceneCount === 1 ? "" : "s"}.`, [
         ref(c),
       ]),

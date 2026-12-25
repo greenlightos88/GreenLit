@@ -1,7 +1,10 @@
 import { mutationGeneric as mutation, queryGeneric as query } from "convex/server";
 import { v } from "convex/values";
 import type { GenericId } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { assertProjectAccess } from "./identity";
+import { insertFact } from "./factStore";
 import { buildCanonicalObject } from "./domain/interpret/canonize";
 import type { CandidateOrigin, CandidateType } from "./domain/interpret/types";
 
@@ -53,13 +56,12 @@ export const decideCandidate = mutation({
         edits: args.action === "edit-approve" ? (args.edits as Record<string, unknown>) : undefined,
       });
       resultingObjectKey = `${draft.kind}-${String(args.candidateId)}`;
-      await ctx.db.insert("projectObjects", {
-        projectId,
+      await insertFact(ctx as unknown as MutationCtx, {
+        projectId: projectId as Id<"projects">,
+        userId: user._id as Id<"users">,
         objectKey: resultingObjectKey,
         kind: draft.kind,
         name: draft.name,
-        version: 1,
-        truthStatus: draft.truthStatus,
         origin: draft.origin,
         data: {
           ...draft.data,
@@ -72,9 +74,6 @@ export const decideCandidate = mutation({
           },
         },
         sourceObjectKeys: [String(candidate.fragmentId)],
-        confidential: false,
-        createdAt: now,
-        updatedAt: now,
       });
     }
 
@@ -113,10 +112,12 @@ export const listCanonObjects = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, { projectId }) => {
     await assertProjectAccess(ctx, projectId);
-    return ctx.db
+    const objects = await ctx.db
       .query("projectObjects")
       .withIndex("by_project", (q) => q.eq("projectId", projectId))
       .collect();
+    // A fact the creator retired is history, not Canon.
+    return objects.filter((o) => o.truthStatus !== "archived-alternative");
   },
 });
 

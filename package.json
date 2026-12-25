@@ -20,6 +20,7 @@
     "convex:codegen": "convex codegen"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@clerk/react": "6.12.8",
     "@react-three/fiber": "9.6.1",
     "@tanstack/react-router": "1.170.18",

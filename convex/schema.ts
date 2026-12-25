@@ -476,7 +476,14 @@ export default defineSchema({
       v.literal("edited-approved"),
       v.literal("rejected"),
       v.literal("deferred"),
+      // A later decision about the same claim replaced this one.
+      v.literal("superseded"),
     ),
+    // Set when the candidate came from a claim read in the creator's script.
+    claimKey: v.optional(v.string()),
+    claimSignature: v.optional(v.string()),
+    documentId: v.optional(v.id("writingDocuments")),
+    documentRevision: v.optional(v.number()),
     reviewedByUserId: v.optional(v.id("users")),
     reviewedAt: v.optional(v.number()),
     canonEventId: v.optional(v.id("canonEvents")),
@@ -484,19 +491,34 @@ export default defineSchema({
   })
     .index("by_project", ["projectId", "createdAt"])
     .index("by_run", ["runId"])
-    .index("by_project_status", ["projectId", "status"]),
+    .index("by_project_status", ["projectId", "status"])
+    .index("by_project_claim", ["projectId", "claimKey"]),
 
-  // Canon Event: the immutable, attributable record of a creator decision on a
-  // candidate (approve / edit-approve / reject / defer). Created in Phase 6.
+  // Canon Event: the immutable, attributable record of a creator decision. The
+  // first four decide a candidate; the others act on a fact the creator already
+  // approved or wrote, and may have no candidate.
   canonEvents: defineTable({
     projectId: v.id("projects"),
-    candidateId: v.id("candidates"),
+    candidateId: v.optional(v.id("candidates")),
     action: v.union(
       v.literal("approve"),
       v.literal("edit-approve"),
       v.literal("reject"),
       v.literal("defer"),
+      v.literal("reopen"),
+      v.literal("author"),
+      v.literal("revise"),
+      v.literal("retire"),
+      v.literal("restore"),
+      v.literal("keep"),
     ),
+    // What was decided about, in words, so the history reads without joins.
+    title: v.optional(v.string()),
+    claimKey: v.optional(v.string()),
+    // For "keep": the exact disagreement with the script the creator settled.
+    signature: v.optional(v.string()),
+    documentId: v.optional(v.id("writingDocuments")),
+    documentRevision: v.optional(v.number()),
     decidedByUserId: v.id("users"),
     decidedAt: v.number(),
     note: v.optional(v.string()),
@@ -506,4 +528,162 @@ export default defineSchema({
   })
     .index("by_project", ["projectId", "decidedAt"])
     .index("by_candidate", ["candidateId"]),
+
+  // Append-only copies of every version of a canonical object. projectObjects
+  // holds the current one; a revision can therefore never lose the old wording.
+  projectObjectVersions: defineTable({
+    projectId: v.id("projects"),
+    objectKey: v.string(),
+    version: v.number(),
+    name: v.string(),
+    kind: v.string(),
+    truthStatus,
+    origin: v.string(),
+    data: v.any(),
+    byUserId: v.optional(v.id("users")),
+    createdAt: v.number(),
+  }).index("by_object", ["projectId", "objectKey", "version"]),
+
+  // --- Script-first workspace (docs/architecture/SCRIPT-FIRST-WORKSPACE.md) --
+  // A script or note the creator writes. The text is in writingHeads, so lists
+  // and live queries do not carry it.
+  writingDocuments: defineTable({
+    projectId: v.id("projects"),
+    title: v.string(),
+    kind: v.union(v.literal("screenplay"), v.literal("markdown")),
+    isMain: v.boolean(),
+    headVersion: v.number(),
+    // The latest revision made from the text, and the last number given out
+    // (a kept copy also takes a number).
+    currentRevision: v.number(),
+    lastRevision: v.number(),
+    nextScene: v.number(),
+    words: v.number(),
+    pages: v.number(),
+    // Set while a reading of the script is due.
+    readingDueAt: v.optional(v.number()),
+    readingError: v.optional(v.string()),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_project", ["projectId"]),
+
+  writingHeads: defineTable({
+    documentId: v.id("writingDocuments"),
+    text: v.string(),
+    version: v.number(),
+    saveId: v.string(),
+    savedByUserId: v.id("users"),
+    savedAt: v.number(),
+  }).index("by_document", ["documentId"]),
+
+  // An immutable list of scene texts. Automatic ones are thinned to one every
+  // ten minutes unless a decision refers to them.
+  writingRevisions: defineTable({
+    documentId: v.id("writingDocuments"),
+    number: v.number(),
+    reason: v.union(
+      v.literal("auto"),
+      v.literal("named"),
+      v.literal("copy"),
+      v.literal("before-restore"),
+      v.literal("restore"),
+      v.literal("before-change"),
+      v.literal("change"),
+      v.literal("change-undone"),
+    ),
+    label: v.optional(v.string()),
+    pinned: v.boolean(),
+    parts: v.array(v.object({
+      key: v.string(), hash: v.string(), heading: v.string(), number: v.optional(v.string()),
+    })),
+    // Scene texts that first appeared in this revision.
+    added: v.array(v.string()),
+    words: v.number(),
+    byUserId: v.id("users"),
+    createdAt: v.number(),
+  }).index("by_document", ["documentId", "number"]),
+
+  // Scene text, stored once per document however many revisions share it.
+  writingParts: defineTable({
+    documentId: v.id("writingDocuments"),
+    hash: v.string(),
+    text: v.string(),
+  }).index("by_hash", ["documentId", "hash"]),
+
+  // What a reader found in one exact scene text. A cache: safe to delete.
+  sceneReadings: defineTable({
+    documentId: v.id("writingDocuments"),
+    hash: v.string(),
+    reader: v.union(v.literal("rules"), v.literal("ai")),
+    version: v.string(),
+    reading: v.any(),
+    runId: v.optional(v.id("aiRuns")),
+    createdAt: v.number(),
+  }).index("by_hash", ["documentId", "hash"]),
+
+  // A suggested edit to the script. It does nothing until the creator applies it.
+  scriptChanges: defineTable({
+    projectId: v.id("projects"),
+    documentId: v.id("writingDocuments"),
+    baseRevision: v.number(),
+    sceneKey: v.string(),
+    before: v.string(),
+    after: v.string(),
+    reason: v.string(),
+    objectKey: v.optional(v.string()),
+    status: v.union(
+      v.literal("open"),
+      v.literal("applied"),
+      v.literal("dismissed"),
+      v.literal("undone"),
+    ),
+    byUserId: v.id("users"),
+    appliedRevision: v.optional(v.number()),
+    createdAt: v.number(),
+    decidedAt: v.optional(v.number()),
+  }).index("by_project", ["projectId", "createdAt"]),
+
+  // The creator's permission to send this project's script to a model.
+  aiConsents: defineTable({
+    projectId: v.id("projects"),
+    byUserId: v.id("users"),
+    model: v.string(),
+    grantedAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  }).index("by_project", ["projectId", "grantedAt"]),
+
+  // One request to a model: what was sent, and what became of the answer.
+  aiRuns: defineTable({
+    projectId: v.id("projects"),
+    documentId: v.id("writingDocuments"),
+    revision: v.number(),
+    requestKey: v.string(),
+    model: v.string(),
+    readerVersion: v.string(),
+    scenes: v.array(v.object({ key: v.string(), hash: v.string(), heading: v.string() })),
+    // Ids of the story memory sent along with the scenes.
+    context: v.array(v.string()),
+    sentChars: v.number(),
+    status: v.union(v.literal("queued"), v.literal("running"), v.literal("done"), v.literal("failed")),
+    error: v.optional(v.string()),
+    found: v.optional(v.number()),
+    dropped: v.optional(v.number()),
+    servedBy: v.optional(v.string()),
+    inputTokens: v.optional(v.number()),
+    outputTokens: v.optional(v.number()),
+    byUserId: v.id("users"),
+    createdAt: v.number(),
+    startedAt: v.optional(v.number()),
+    finishedAt: v.optional(v.number()),
+  })
+    .index("by_document", ["documentId", "createdAt"])
+    .index("by_request", ["documentId", "requestKey"]),
+
+  // Layout, theme, and writing settings that follow the person across devices.
+  workspacePreferences: defineTable({
+    userId: v.id("users"),
+    values: v.any(),
+    updatedAt: v.number(),
+  }).index("by_user", ["userId"]),
 });

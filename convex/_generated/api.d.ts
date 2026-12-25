@@ -31,15 +31,31 @@ import type * as domain_screenplay_fdx from "../domain/screenplay/fdx.js";
 import type * as domain_screenplay_fountain from "../domain/screenplay/fountain.js";
 import type * as domain_screenplay_types from "../domain/screenplay/types.js";
 import type * as domain_screenplay_validate from "../domain/screenplay/validate.js";
+import type * as domain_writing_extraction from "../domain/writing/extraction.js";
+import type * as domain_writing_lines from "../domain/writing/lines.js";
+import type * as domain_writing_memory from "../domain/writing/memory.js";
+import type * as domain_writing_reading from "../domain/writing/reading.js";
+import type * as domain_writing_review from "../domain/writing/review.js";
+import type * as domain_writing_scenes from "../domain/writing/scenes.js";
+import type * as domain_writing_story from "../domain/writing/story.js";
+import type * as domain_writing_text from "../domain/writing/text.js";
 import type * as exports from "../exports.js";
+import type * as factStore from "../factStore.js";
 import type * as fragments from "../fragments.js";
 import type * as identity from "../identity.js";
 import type * as interpret from "../interpret.js";
+import type * as preferences from "../preferences.js";
 import type * as projects from "../projects.js";
 import type * as quality from "../quality.js";
+import type * as reader from "../reader.js";
+import type * as readerAction from "../readerAction.js";
 import type * as reviews from "../reviews.js";
 import type * as snapshot from "../snapshot.js";
+import type * as story from "../story.js";
 import type * as users from "../users.js";
+import type * as workspace from "../workspace.js";
+import type * as writing from "../writing.js";
+import type * as writingStore from "../writingStore.js";
 
 import type {
   ApiFromModules,
@@ -71,15 +87,31 @@ declare const fullApi: ApiFromModules<{
   "domain/screenplay/fountain": typeof domain_screenplay_fountain;
   "domain/screenplay/types": typeof domain_screenplay_types;
   "domain/screenplay/validate": typeof domain_screenplay_validate;
+  "domain/writing/extraction": typeof domain_writing_extraction;
+  "domain/writing/lines": typeof domain_writing_lines;
+  "domain/writing/memory": typeof domain_writing_memory;
+  "domain/writing/reading": typeof domain_writing_reading;
+  "domain/writing/review": typeof domain_writing_review;
+  "domain/writing/scenes": typeof domain_writing_scenes;
+  "domain/writing/story": typeof domain_writing_story;
+  "domain/writing/text": typeof domain_writing_text;
   exports: typeof exports;
+  factStore: typeof factStore;
   fragments: typeof fragments;
   identity: typeof identity;
   interpret: typeof interpret;
+  preferences: typeof preferences;
   projects: typeof projects;
   quality: typeof quality;
+  reader: typeof reader;
+  readerAction: typeof readerAction;
   reviews: typeof reviews;
   snapshot: typeof snapshot;
+  story: typeof story;
   users: typeof users;
+  workspace: typeof workspace;
+  writing: typeof writing;
+  writingStore: typeof writingStore;
 }>;
 
 /**
