@@ -192,6 +192,9 @@ describe("decisions", () => {
     await p.as.mutation(api.story.adoptScript, { ...at, expectedVersion: 1, signature: fact.check.signature });
     fact = (await p.fact("Marrow"))!;
     expect(fact).toMatchObject({ version: 2, fields: { ageRange: "40s" }, check: { status: "supported" } });
+    // "20s" was accepted beside "60s". Beside "40s" it is a new disagreement.
+    await p.write(SCRIPT.replace("60s", "20s"));
+    expect((await p.fact("Marrow"))!.check).toMatchObject({ status: "differs", kept: false });
 
     await p.write("INT. EMPTY - DAY\n\nNobody.\n");
     expect((await p.fact("Marrow"))!.check.status).toBe("absent");

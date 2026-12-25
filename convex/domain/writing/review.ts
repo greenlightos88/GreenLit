@@ -105,7 +105,8 @@ export function checkFact(
       // Only a change in the script counts. The creator's own edit is not a disagreement.
       if (shown(then) === shown(current) || shown(approved) === shown(current)) continue;
       differences.push({ field, fact: shown(approved), script: shown(current) });
-      signatures.push(`${field}=${shown(current)}`);
+      // Both sides, so "keep my fact" stops applying once either one changes.
+      signatures.push(`${field}=${shown(approved)}>${shown(current)}`);
     }
   }
   const signature = signatures.join("|");
