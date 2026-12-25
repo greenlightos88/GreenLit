@@ -55,12 +55,12 @@ export interface AssistantReply {
 }
 
 const NAVIGATION_TARGETS: { pattern: RegExp; to: NavigationItem["to"]; label: string }[] = [
-  { pattern: /\b(home|overview|command deck|start)\b/, to: "/", label: "Home" },
+  { pattern: /\b(home|overview|command deck|start)\b/, to: "/overview", label: "Home" },
   { pattern: /\bprojects?\b/, to: "/projects", label: "Projects" },
   { pattern: /\b(screenplay|script|scenes?|writing)\b/, to: "/screenplay", label: "Screenplay" },
   { pattern: /\b(compile|compilation|chamber|bible|package)\b/, to: "/compile", label: "Compilation Chamber" },
   { pattern: /\b(delivery|deliver|rooms?|share)\b/, to: "/delivery", label: "Delivery Rooms" },
-  { pattern: /\bsettings?|preferences\b/, to: "/settings", label: "Settings" },
+  { pattern: /\bsettings?|preferences\b/, to: "/settings-sample", label: "Settings" },
 ];
 
 /** Aliases that map spoken shorthand onto document profiles. */

@@ -29,7 +29,7 @@ function WorkspaceSwitcher() {
                 <span>{name.slice(0, 2).toUpperCase()}</span>{name}{workspace === name ? <Icon name="check" /> : null}
               </button>
             ))}
-            <Link to="/settings" onClick={() => setOpen(false)}>Manage workspaces</Link>
+            <Link to="/settings-sample" onClick={() => setOpen(false)}>Manage workspaces</Link>
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -136,7 +136,7 @@ export function AppShell() {
         <nav className="global-nav" aria-label="Primary navigation">
           <p>Workspace</p>
           {navigationItems.map((item) => (
-            <Link key={item.to} to={item.to} activeProps={{ className: "active" }} activeOptions={{ exact: item.to === "/" }} onClick={() => setMobileNav(false)} title={sidebarCompact ? item.label : undefined}>
+            <Link key={item.to} to={item.to} activeProps={{ className: "active" }} activeOptions={{ exact: item.to === "/overview" }} onClick={() => setMobileNav(false)} title={sidebarCompact ? item.label : undefined}>
               <Icon name={item.icon}/><span>{item.label}</span>
             </Link>
           ))}

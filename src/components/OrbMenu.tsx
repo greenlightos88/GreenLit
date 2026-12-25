@@ -12,7 +12,7 @@ export const orbNodes: (NavigationItem & { position: [number, number, number]; m
   { label: "Screenplay", shortLabel: "Script", to: "/screenplay", icon: "script", description: "Write, validate, and lock the draft.", position: [1.95, 1.35, -.2], metric: "5 scenes" },
   { label: "Compilation", shortLabel: "Compile", to: "/compile", icon: "compile", description: "Condense canon into professional documents.", position: [2.35, -.8, .4], metric: "17 profiles" },
   { label: "Delivery Rooms", shortLabel: "Delivery", to: "/delivery", icon: "delivery", description: "Share frozen, recipient-safe versions.", position: [-1.75, -1.55, -.35], metric: "2 active" },
-  { label: "Settings", shortLabel: "Settings", to: "/settings", icon: "settings", description: "Control team, security, and preferences.", position: [.1, 2.25, -.65], metric: "Team of 4" },
+  { label: "Settings", shortLabel: "Settings", to: "/settings-sample", icon: "settings", description: "Control team, security, and preferences.", position: [.1, 2.25, -.65], metric: "Team of 4" },
 ];
 
 const connectionPositions = new Float32Array(

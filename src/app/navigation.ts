@@ -3,7 +3,7 @@ import type { IconName } from "@/components/Icon";
 export interface NavigationItem {
   label: string;
   shortLabel: string;
-  to: "/" | "/develop" | "/projects" | "/screenplay" | "/compile" | "/delivery" | "/settings";
+  to: "/overview" | "/develop" | "/projects" | "/screenplay" | "/compile" | "/delivery" | "/settings-sample";
   icon: IconName;
   description: string;
   /**
@@ -18,10 +18,10 @@ export const navigationItems: NavigationItem[] = [
   {
     label: "Home",
     shortLabel: "Home",
-    to: "/",
+    to: "/overview",
     icon: "home",
     description: "Sample project overview",
-    sampleNote: "This overview shows a sample project, not your work. Your own projects are in Develop.",
+    sampleNote: "This overview shows a sample project, not your work. Your own projects are on the home page.",
   },
   {
     label: "Develop",
@@ -36,7 +36,7 @@ export const navigationItems: NavigationItem[] = [
     to: "/projects",
     icon: "projects",
     description: "Browse sample projects",
-    sampleNote: "These are sample projects and changes are not saved. Your own projects are in Develop.",
+    sampleNote: "These are sample projects and changes are not saved. Your own projects are on the home page.",
   },
   {
     label: "Screenplay",
@@ -67,7 +67,7 @@ export const navigationItems: NavigationItem[] = [
 export const settingsItem: NavigationItem = {
   label: "Settings",
   shortLabel: "Settings",
-  to: "/settings",
+  to: "/settings-sample",
   icon: "settings",
   description: "Workspace and account preferences",
   sampleNote: "Profile, members, billing, and integrations are samples. Changes here are not saved.",
