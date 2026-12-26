@@ -57,7 +57,7 @@ function Hosted({ documentId, runs }: Props & { runs: Run[] }) {
       <dl className="fields">
         <div><dt>What is sent</dt><dd>{next.scenes ? `${plural(next.scenes, "scene")} (about ${plural(Math.round(next.characters / 5.5), "word")}), with related approved facts and scene summaries` : "Nothing. Every scene has been read."}</dd></div>
         <div><dt>Sent to</dt><dd>{service.name}, {service.model}{service.kind === "own" ? ", with your key" : ""}. {service.dataNote}</dd></div>
-        {next.scenes && (service.kind === "own" || service.costNote) ? <div><dt>Cost</dt><dd>{service.kind === "own" ? `About ${money(next.micros)}, paid to ${service.name} by you.` : ""} {service.costNote ?? ""}</dd></div> : null}
+        {next.scenes && (service.kind === "own" || service.costNote) ? <div><dt>Cost</dt><dd>{service.kind === "own" ? `${next.micros < 10_000 ? "Less than $0.01" : `About ${money(next.micros)}`}, paid to ${service.name} by you.` : ""} {service.costNote ?? ""}</dd></div> : null}
         {plan.waiting > next.scenes ? <div><dt>Left for next time</dt><dd>{plural(plan.waiting - next.scenes, "scene")}</dd></div> : null}
       </dl>
       {active.length ? (

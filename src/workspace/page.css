@@ -26,6 +26,7 @@
 .set-row legend { float: left; margin-right: auto; }
 .set-row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .set-row small { display: block; }
+p + .set-row { margin-top: 14px; }
 .set-options { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .set-options label { position: relative; cursor: pointer; }
 .set-options input { position: absolute; opacity: 0; inset: 0; }
