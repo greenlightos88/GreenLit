@@ -5,7 +5,9 @@ What does not work yet, checked on December 25, 2026. Severity, effort, and orde
 ## Writing and review
 
 - **The rules read only what is stated plainly.** They find speakers, introductions, headings, stated family ties, synopses, and tagged notes. They do not understand subtext, and English wording works best.
-- **AI reading has not been run with a real key.** It was tested against a local stand-in. Without a key on the server it says it is not set up. The model it uses keeps requests for 30 days.
+- **AI reading has not been run with a real key.** It was tested with a stand-in service and with small models on one computer. No hosted model's quality has been measured.
+- **AI spending is an estimate** from listed prices. The service's own bill is what counts, so set a limit there too.
+- **A model on your own computer reads only while the project page is open,** and needs two settings on that computer first. *Settings, AI* shows them.
 - **No live co-writing.** Two devices are merged when they save. If both changed the same line, you choose.
 - **One document holds about 900 KB of text,** far more than a feature script.
 - **Import takes Fountain, Markdown, and plain text,** not Final Draft, PDF, or Word files.
@@ -56,6 +58,7 @@ The writer, project, and settings screens pass an automated WCAG A and AA check.
 
 ## Operations
 
+- **The free Convex plan holds about 11 regular writers.** Past its monthly limit, saving to the server stops until the next month. Words stay on the writer's device.
 - No host is defined for the frontend, and there is no error monitoring, backup, or restore procedure.
 - No automated test signs in and uses the app in a browser.
 - CI cannot detect that `convex/_generated` is out of date; regenerate it with `bunx convex dev`.

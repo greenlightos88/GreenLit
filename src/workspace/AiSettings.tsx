@@ -120,7 +120,7 @@ function OnThisComputer() {
   return (
     <div className="set-service">
       <div className="set-row">
-        <span>A model on this computer<small>{on ? `${model}. ` : ""}Free and private: scenes go from this page to a program such as Ollama, and nowhere else. Smaller models miss more, and a script can take a long time.</small></span>
+        <span>A model on this computer<small>{on ? `${model}. ` : ""}Free and private: scenes go from this page to a program such as Ollama, and nowhere else. Small models miss a lot and make more mistakes, and a script can take a long time.</small></span>
         {on ? <b className="dim">In use</b> : null}
         {open ? null : <button type="button" className={on ? "g-button quiet" : "g-button"} onClick={() => { setOpen(true); void look(); }}>{on ? "Change" : "Set up"}</button>}
       </div>

@@ -4,7 +4,7 @@
 name: greenlit
 services:
   data:
-    image: ghcr.io/get-convex/convex-backend:${CONVEX_VERSION:?Choose a released version}
+    image: ghcr.io/convex/convex-backend:${CONVEX_VERSION:?Choose a released version}
     ports: ["127.0.0.1:3210:3210", "127.0.0.1:3211:3211"]
     volumes: ["data:/convex/data"]
     environment:

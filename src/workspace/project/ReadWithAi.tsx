@@ -15,14 +15,15 @@ type Props = { documentId: Id<"writingDocuments"> };
 export function ReadWithAi({ documentId, onClose }: Props & { onClose: () => void }) {
   const local = useLocalModel((s) => s.on);
   const runs = useQuery(api.reader.runs, { documentId });
+  const earlier = runs?.filter((r) => r.status !== "queued" && r.status !== "running").slice(0, 5);
   return (
     <Dialog title="Read with AI" onClose={onClose}>
       <p>A model reads your scenes and suggests what fixed rules cannot see: what people want, what they hide, how relationships turn. Each suggestion must quote your script, and each one waits for your decision. It cannot change your script or your facts.</p>
       {local ? <Local documentId={documentId} /> : <Hosted documentId={documentId} runs={runs ?? []} />}
-      {runs?.length ? (
+      {earlier?.length ? (
         <div>
           <h3>Earlier readings</h3>
-          <ul className="rows">{runs.filter((r) => r.status !== "queued" && r.status !== "running").slice(0, 5).map((r) => <li key={r._id}><span className="what">{plural(r.scenes.length, "scene")}, revision {r.revision}<small>{outcome(r)}</small></span><small>{when(r.createdAt)}</small></li>)}</ul>
+          <ul className="rows">{earlier.map((r) => <li key={r._id}><span className="what">{plural(r.scenes.length, "scene")}, revision {r.revision}<small>{outcome(r)}</small></span><small>{when(r.createdAt)}</small></li>)}</ul>
         </div>
       ) : null}
     </Dialog>

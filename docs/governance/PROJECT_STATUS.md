@@ -32,9 +32,9 @@ Both would fail CI if re-run on their current lockfile, because of security advi
 
 The script-first workspace, on `bong/script-first-workspace`. Not pushed or merged. Design: [SCRIPT-FIRST-WORKSPACE.md](../architecture/SCRIPT-FIRST-WORKSPACE.md).
 
-- **Works:** writing screenplays and Markdown with saves that survive reloads, lost connections, and two devices; review of what the script says; versioned facts with a decision record; script changes only by approval; a pitch from approved facts; settings kept with the account.
-- **Checked:** typecheck, lint, build, dependency audit, and 238 tests (182 before this work); the whole journey in a browser on a local Convex; WCAG A and AA by automated check on the writer, project, and settings screens.
-- **Not checked:** a real Clerk sign-in, a real AI key, an iPhone, and opening an export in Final Draft.
+- **Works:** writing screenplays and Markdown with saves that survive reloads, lost connections, and two devices; review of what the script says; versioned facts with a decision record; script changes only by approval; a pitch from approved facts; settings kept with the account; optional AI reading with the writer's own key or a model on their own computer, with a monthly limit. Services, limits, and costs: [AI-PROVIDERS-AND-COSTS.md](../architecture/AI-PROVIDERS-AND-COSTS.md).
+- **Checked:** typecheck, lint, build, dependency audit, and 273 tests (182 before this work); the whole journey in a browser on a local Convex; WCAG A and AA by automated check on the writer, project, and settings screens, including the AI settings and reading dialog.
+- **Not checked:** a real Clerk sign-in, a real AI key or any paid model (two small local models were tried, and neither read well enough to trust), an iPhone, and opening an export in Final Draft.
 
 ## Current milestone
 
@@ -50,7 +50,8 @@ See `CURRENT_MILESTONE.md` for the authoritative scope.
 - Authentication uses Clerk; server data and authorization use Convex.
 - Project access is intended to be owner-scoped server-side.
 - On `master`, only `/develop` uses saved data. On the script-first branch the home page, projects, writer, and settings do too; the older screens remain under *Earlier screens* in Settings, labelled.
-- *Read with AI* is the only code that calls a model. It needs `ANTHROPIC_API_KEY` on the Convex deployment, consent for the project, and a press of the button.
+- *Read with AI* is the only code that calls a model. It uses the writer's own key or local model, and needs their permission for the project. Storing keys needs `KEY_VAULT_KEYS` on the Convex deployment. `ANTHROPIC_API_KEY` is no longer read.
+- GreenLit starts closed-source, by the creator's decision. The repository is public and has no licence file, so the code can be seen but nobody has been given permission to use it. Only the owner, `greenlightos88`, can make it private. Earlier copies may remain with others.
 - The corner assistant is deterministic and must remain honestly labelled until a real model-backed layer is connected.
 - Absent CI or status checks must be reported as absent, not treated as passing.
 

@@ -21,15 +21,15 @@ This extends the existing law in `CANON.md` (Fragment → Candidate → decision
 
 ## Saving
 
-1. Every change is journalled on the device, then sent with the version it was based on.
+1. Every change is journalled on the device within a second. It goes to the server 2 seconds after a pause, or every 10 seconds while writing goes on. Only the changed passage is sent, with the version it was based on. The server folds passages into a full copy from time to time.
 2. The server accepts a save only if that version is still the latest. It never overwrites.
 3. If someone else saved first, the two are merged line by line against their common base. If both changed the same lines, nothing is saved until the creator picks, and the copy not chosen is kept as a revision.
-4. Repeating a save (lost reply, reconnect) is recognised by its save id.
+4. Repeating a save (lost reply, reconnect) resends exactly the same change, and the server recognises its save id.
 5. A **revision** is an immutable list of scene texts, stored once each. One is made before each reading, on request, and before any restore or applied change. Automatic revisions less than 10 minutes apart are thinned to one; named revisions and any that a decision points to are kept.
 
 ## Reading the script
 
-Runs on the server after writing pauses, in one scheduled job per document.
+Runs on the server 30 seconds after writing pauses, at most 5 minutes after it began, and at once when the creator opens the project or the scene notes. One scheduled job per document.
 
 - The script is split at scene headings. Each scene keeps its id across edits, moves, and renames (exact text, then heading, then similarity).
 - Only scenes whose text changed are read again. Readings are keyed by scene text and reader version.
@@ -47,7 +47,8 @@ A proposed change (`proposeChange`, `decideChange`) stores the exact text it wou
 
 ## AI reading (optional)
 
-- Off unless the deployment has `ANTHROPIC_API_KEY`, the creator has given consent for the project, and the creator presses the button. Each run records what was sent, to which model, and what came back.
+- Everything above works without it. Services, keys, limits, and costs: [AI-PROVIDERS-AND-COSTS.md](./AI-PROVIDERS-AND-COSTS.md).
+- Off until the creator chooses a service or a model on their own computer, and allows it for that project. It then reads when they press the button, or after pauses if they also turn that on. Each run records which scenes were sent, to which model, what it used, and how many suggestions came back. It does not record the text.
 - It gets the selected scenes plus a bounded, source-linked selection of story memory, not the whole project.
 - Answers must quote the scene exactly. Anything without a matching quote is dropped and counted. What remains becomes claims marked as AI, for the same review as everything else.
 - Results are tied to the scene text they were read from, so they vanish when that scene changes.

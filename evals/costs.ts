@@ -4,9 +4,10 @@
  *   bun evals/costs.ts
  *
  * MEASURED values come from this code: database traffic from a 165,000-character
- * script on a local Convex server, tokens from evals/read-scenes.ts. ASSUMED
- * values are guesses about people, so change them when real use is known. Prices
- * are from each service's own pages on 2026-12-25.
+ * script on a local Convex server, tokens from evals/read-scenes.ts (short scenes,
+ * so tokens written are rounded up). ASSUMED values are guesses about people, so
+ * change them when real use is known. Prices are from each service's own pages on
+ * 2026-12-25.
  */
 import { PROVIDERS } from "../convex/domain/inference/catalog";
 
@@ -15,7 +16,7 @@ const MEASURED = {
   save: 2.55 + 1.04, readScript: 217, openScript: 167, openStory: 285,
   // One request: 24,000 characters of scenes, the instructions, and story memory.
   scenesPerRequest: 17, charsPerRequest: 36_000,
-  charsPerToken: 4, tokensWrittenPerScene: 220,
+  charsPerToken: 3.56, tokensWrittenPerScene: 220,
 };
 const ASSUMED = {
   // Per hour of writing.

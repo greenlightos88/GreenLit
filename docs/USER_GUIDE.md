@@ -10,6 +10,10 @@ GreenLit turns loose ideas into a set of story facts you have approved, then bui
 4. **Keep writing.** If the script later disagrees with a fact, GreenLit shows both. Use the script's version, keep your fact, or preview a change to the script. It never changes either one on its own.
 5. **Choose *Make the pitch*** when the readiness list looks right. It uses approved facts only.
 
+**AI is optional**
+
+Everything above works without it. To have a model look for what the plain reading misses, open *Settings, AI* and add your own key, or choose a model running on your computer. Then choose *Read with AI* in a project. You see which scenes would be sent, where, and the most it could cost before you agree. What it finds are suggestions, and you decide on each one. You set a monthly limit, and you can stop or remove your key at any time.
+
 **Tips**
 
 - `[[Premise: ...]]` and `[[Theme: ...]]` in a script tell GreenLit your premise and theme. A line starting with `=` under a heading is that scene's summary.
