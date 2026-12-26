@@ -626,6 +626,7 @@ export default defineSchema({
     pinned: v.boolean(),
     parts: v.array(v.object({
       key: v.string(), hash: v.string(), heading: v.string(), number: v.optional(v.string()),
+      size: v.optional(v.number()),
     })),
     // Scene texts that first appeared in this revision.
     added: v.array(v.string()),
@@ -651,6 +652,8 @@ export default defineSchema({
     version: v.string(),
     reading: v.any(),
     runId: v.optional(v.id("aiRuns")),
+    // A closer reading by a stronger model.
+    deep: v.optional(v.boolean()),
     createdAt: v.number(),
   }).index("by_hash", ["documentId", "hash"]),
 
@@ -676,41 +679,110 @@ export default defineSchema({
     decidedAt: v.optional(v.number()),
   }).index("by_project", ["projectId", "createdAt"]),
 
-  // The creator's permission to send this project's script to a model.
+  // The creator's permission to send this project's script to one service.
   aiConsents: defineTable({
     projectId: v.id("projects"),
     byUserId: v.id("users"),
-    model: v.string(),
+    // Rows from before writers could choose a service have a model instead, and no longer count.
+    provider: v.optional(v.string()),
+    model: v.optional(v.string()),
+    // Read new scenes after writing stops, without asking each time.
+    automatic: v.optional(v.boolean()),
     grantedAt: v.number(),
     revokedAt: v.optional(v.number()),
   }).index("by_project", ["projectId", "grantedAt"]),
 
-  // One request to a model: what was sent, and what became of the answer.
+  // One request to a model: what was sent, what it cost, and what became of the answer.
   aiRuns: defineTable({
     projectId: v.id("projects"),
     documentId: v.id("writingDocuments"),
     revision: v.number(),
     requestKey: v.string(),
+    provider: v.optional(v.string()),
     model: v.string(),
+    depth: v.optional(v.union(v.literal("quick"), v.literal("deep"))),
+    automatic: v.optional(v.boolean()),
     readerVersion: v.string(),
     scenes: v.array(v.object({ key: v.string(), hash: v.string(), heading: v.string() })),
     // Ids of the story memory sent along with the scenes.
     context: v.array(v.string()),
     sentChars: v.number(),
-    status: v.union(v.literal("queued"), v.literal("running"), v.literal("done"), v.literal("failed")),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("running"),
+      v.literal("done"),
+      v.literal("failed"),
+      v.literal("cancelled"),
+      v.literal("stale"),
+    ),
+    // Why it failed, or what a queued one is waiting for.
     error: v.optional(v.string()),
+    attempts: v.optional(v.number()),
+    notBefore: v.optional(v.number()),
+    // Millionths of a dollar: set aside while running, then what it cost.
+    reservedMicros: v.optional(v.number()),
+    costMicros: v.optional(v.number()),
+    // The service did not say what it charged, so the most it could be was counted.
+    costIsGuess: v.optional(v.boolean()),
     found: v.optional(v.number()),
     dropped: v.optional(v.number()),
     servedBy: v.optional(v.string()),
     inputTokens: v.optional(v.number()),
     outputTokens: v.optional(v.number()),
+    cacheReadTokens: v.optional(v.number()),
     byUserId: v.id("users"),
     createdAt: v.number(),
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),
   })
     .index("by_document", ["documentId", "createdAt"])
-    .index("by_request", ["documentId", "requestKey"]),
+    .index("by_request", ["documentId", "requestKey"])
+    .index("by_user_status", ["byUserId", "status", "createdAt"])
+    .index("by_status", ["status"]),
+
+  // A writer's own API key, sealed. See domain/inference/vault.ts.
+  aiKeys: defineTable({
+    userId: v.id("users"),
+    provider: v.string(),
+    account: v.optional(v.string()),
+    vaultKey: v.string(),
+    iv: v.string(),
+    sealed: v.string(),
+    // The last four characters, to tell keys apart.
+    hint: v.string(),
+    state: v.union(v.literal("ok"), v.literal("unchecked"), v.literal("refused")),
+    createdAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+  }).index("by_user_provider", ["userId", "provider"]),
+
+  aiSettings: defineTable({
+    userId: v.id("users"),
+    provider: v.optional(v.string()),
+    quickModel: v.optional(v.string()),
+    deepModel: v.optional(v.string()),
+    limitMicros: v.number(),
+  }).index("by_user", ["userId"]),
+
+  // What each writer has used, by month, service, and project.
+  aiUsage: defineTable({
+    userId: v.id("users"),
+    month: v.string(),
+    provider: v.string(),
+    projectId: v.id("projects"),
+    costMicros: v.number(),
+    input: v.number(),
+    output: v.number(),
+    cacheRead: v.number(),
+    runs: v.number(),
+    retries: v.number(),
+  }).index("by_user_month", ["userId", "month", "provider", "projectId"]),
+
+  // Use of the free amount this server shares, by day. The row without a user is the total.
+  aiSharedDays: defineTable({
+    day: v.string(),
+    userId: v.optional(v.id("users")),
+    costMicros: v.number(),
+  }).index("by_day", ["day", "userId"]),
 
   // Layout, theme, and writing settings that follow the person across devices.
   workspacePreferences: defineTable({

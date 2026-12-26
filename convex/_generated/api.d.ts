@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as aiAccount from "../aiAccount.js";
+import type * as aiStore from "../aiStore.js";
 import type * as canon from "../canon.js";
 import type * as compilerPersistence from "../compilerPersistence.js";
 import type * as domain_compiler_breakdown from "../domain/compiler/breakdown.js";
@@ -23,6 +25,9 @@ import type * as domain_delivery_reviewNotes from "../domain/delivery/reviewNote
 import type * as domain_delivery_types from "../domain/delivery/types.js";
 import type * as domain_graph_canon from "../domain/graph/canon.js";
 import type * as domain_graph_types from "../domain/graph/types.js";
+import type * as domain_inference_catalog from "../domain/inference/catalog.js";
+import type * as domain_inference_chat from "../domain/inference/chat.js";
+import type * as domain_inference_vault from "../domain/inference/vault.js";
 import type * as domain_interpret_canonize from "../domain/interpret/canonize.js";
 import type * as domain_interpret_deterministic from "../domain/interpret/deterministic.js";
 import type * as domain_interpret_types from "../domain/interpret/types.js";
@@ -44,6 +49,7 @@ import type * as factStore from "../factStore.js";
 import type * as fragments from "../fragments.js";
 import type * as identity from "../identity.js";
 import type * as interpret from "../interpret.js";
+import type * as keys from "../keys.js";
 import type * as preferences from "../preferences.js";
 import type * as projects from "../projects.js";
 import type * as quality from "../quality.js";
@@ -64,6 +70,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  aiAccount: typeof aiAccount;
+  aiStore: typeof aiStore;
   canon: typeof canon;
   compilerPersistence: typeof compilerPersistence;
   "domain/compiler/breakdown": typeof domain_compiler_breakdown;
@@ -79,6 +87,9 @@ declare const fullApi: ApiFromModules<{
   "domain/delivery/types": typeof domain_delivery_types;
   "domain/graph/canon": typeof domain_graph_canon;
   "domain/graph/types": typeof domain_graph_types;
+  "domain/inference/catalog": typeof domain_inference_catalog;
+  "domain/inference/chat": typeof domain_inference_chat;
+  "domain/inference/vault": typeof domain_inference_vault;
   "domain/interpret/canonize": typeof domain_interpret_canonize;
   "domain/interpret/deterministic": typeof domain_interpret_deterministic;
   "domain/interpret/types": typeof domain_interpret_types;
@@ -100,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   fragments: typeof fragments;
   identity: typeof identity;
   interpret: typeof interpret;
+  keys: typeof keys;
   preferences: typeof preferences;
   projects: typeof projects;
   quality: typeof quality;

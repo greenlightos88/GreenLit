@@ -16,6 +16,8 @@ export interface MemoryItem {
   text: string;
   /** Where it comes from: an approved fact and its version, or a scene of a script revision. */
   source: { objectKey?: string; version?: number; sceneKey?: string; revision?: number };
+  /** Where the script and an approved fact no longer agree. */
+  note?: string;
 }
 
 const readable = (fields: Record<string, unknown>): string =>
@@ -36,11 +38,14 @@ export function buildMemory(input: {
   revision: number;
   facts: readonly FactRow[];
   claims: readonly { claim: Claim; state: ClaimState }[];
+  /** By fact: what the script says now instead. */
+  notes?: ReadonlyMap<string, string>;
 }): MemoryItem[] {
   const { story, revision } = input;
   return [
     ...input.facts.map((f): MemoryItem => ({
       id: `fact:${f.objectKey}`, kind: "fact", title: f.name, text: readable(f.fields) || f.kind, source: { objectKey: f.objectKey, version: f.version },
+      ...(input.notes?.has(f.objectKey) ? { note: input.notes.get(f.objectKey)! } : {}),
     })),
     ...input.claims.filter((c) => c.state !== "accepted").map(({ claim, state }): MemoryItem => ({
       id: `${state}:${claim.key}`, kind: state === "rejected" ? "dismissed" : "claim", title: claim.title, text: readable(claim.fields) || claim.explanation,

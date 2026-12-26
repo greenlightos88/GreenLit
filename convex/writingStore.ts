@@ -206,7 +206,7 @@ export async function makeRevision(
   await ctx.db.insert("writingRevisions", {
     documentId, number, reason, ...(options.label ? { label: options.label.trim().slice(0, 120) } : {}),
     pinned: reason !== "auto",
-    parts: parts.map(({ key, hash, heading, number: own }) => ({ key, hash, heading, ...(own ? { number: own } : {}) })),
+    parts: parts.map(({ key, hash, heading, number: own, text }) => ({ key, hash, heading, size: text.length, ...(own ? { number: own } : {}) })),
     added, words, readerVersion: READER_VERSION, byUserId: options.userId, createdAt: Date.now(),
   });
   await ctx.db.patch(documentId, {
@@ -249,16 +249,17 @@ async function ensureReading(ctx: MutationCtx, document: Document, hash: string,
 }
 
 /** What the current revision says, put together from its scene readings. */
-export async function loadStory(ctx: QueryCtx, document: Document): Promise<{ story: Story; parts: Revision["parts"]; aiRead: string[] }> {
+export async function loadStory(ctx: QueryCtx, document: Document): Promise<{ story: Story; parts: Revision["parts"]; aiRead: Map<string, "quick" | "deep"> }> {
   const revision = document.currentRevision ? await revisionOf(ctx, document._id, document.currentRevision) : null;
-  if (!revision) return { story: assembleStory([]), parts: [], aiRead: [] };
-  const aiRead: string[] = [];
+  if (!revision) return { story: assembleStory([]), parts: [], aiRead: new Map() };
+  const aiRead = new Map<string, "quick" | "deep">();
   const parts = await Promise.all(revision.parts.map(async (part) => {
     const rows = await readingsOf(ctx, document._id, part.hash);
     // A reading made by an older version of the rules is made again on the spot, so an update cannot show old results.
     const rules = rows.find((r) => r.reader === "rules" && r.version === READER_VERSION)?.reading as SceneReading | undefined;
-    const ai = rows.find((r) => r.reader === "ai" && r.version === AI_READER_VERSION)?.reading as AiReading | undefined;
-    if (ai) aiRead.push(part.key);
+    const answered = rows.find((r) => r.reader === "ai" && r.version === AI_READER_VERSION);
+    const ai = answered?.reading as AiReading | undefined;
+    if (answered) aiRead.set(part.key, answered.deep ? "deep" : "quick");
     return {
       key: part.key, heading: part.heading, ...(part.number ? { number: part.number } : {}),
       reading: rules ?? readScene((await partText(ctx, document._id, part.hash)) ?? "", document.kind),

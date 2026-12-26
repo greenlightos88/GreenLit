@@ -151,6 +151,8 @@ export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, 
   for (const item of items) out.set(key(item), [...(out.get(key(item)) ?? []), item]);
   return out;
 }
+/** Millionths of a dollar as people write them. */
+export const money = (micros: number): string => (micros > 0 && micros < 10_000 ? "less than $0.01" : `$${(micros / 1e6).toFixed(2)}`);
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export function when(time: number): string {
   const [d, now] = [new Date(time), new Date()];

@@ -1,71 +1,11 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { convexTest } from "convex-test";
-import type { FunctionReturnType } from "convex/server";
 import { applySplice, spliceBetween } from "../convex/domain/writing/text";
-import { api, internal } from "../convex/_generated/api";
+import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import schema from "../convex/schema";
+import { SCRIPT, project, setup } from "./setup/workspace";
 
-const modules: Record<string, () => Promise<unknown>> = {
-  "./_generated/api.js": () => import("../convex/_generated/api.js"),
-  ...Object.fromEntries(
-    ["projects", "canon", "interpret", "fragments", "snapshot", "compilerPersistence", "writing", "workspace", "story", "reader", "readerAction", "preferences"]
-      .map((name) => [`./${name}.js`, () => import(`../convex/${name}.ts`)]),
-  ),
-};
-
-const SCRIPT = `INT. LIGHTHOUSE - NIGHT
-
-MARROW (60s, wool coat) trims the wick by touch.
-
-MARROW
-That isn't weather.
-
-EXT. SHOALS - DAWN
-
-TOBIN (30s, Marrow's brother) wades out.
-
-TOBIN
-Come back!
-`;
-type Workspace = FunctionReturnType<typeof api.story.getWorkspace>;
-type Action = "approve" | "reject" | "defer";
-
-const setup = () => convexTest(schema, modules);
-async function project(t: ReturnType<typeof setup>, text = SCRIPT, subject = "owner") {
-  const as = t.withIdentity({ subject });
-  const ids = await as.mutation(api.workspace.start, { title: "Tidewrack", kind: "screenplay", text });
-  const look = () => as.query(api.story.getWorkspace, { projectId: ids.projectId });
-  const claimOf = (w: Workspace, key: string) => w.claims.find((c) => c.key === key);
-  const decide = async (claimKey: string, action: Action, edits?: Record<string, string | number>) => {
-    const claim = claimOf(await look(), claimKey)!;
-    return as.mutation(api.story.decideClaims, { documentId: ids.documentId, items: [{ claimKey, signature: claim.signature, action, ...(edits ? { edits } : {}) }] });
-  };
-  let saves = 0;
-  /** Saves and lets the scheduled reading run. */
-  const write = async (next: string) => {
-    const { version, text } = await as.query(api.writing.loadDraft, { documentId: ids.documentId });
-    const saved = await as.mutation(api.writing.saveDraft, {
-      documentId: ids.documentId, baseVersion: version, change: spliceBetween(text, next), length: next.length, saveId: `w${++saves}`,
-    });
-    await t.finishAllScheduledFunctions(jest.runAllTimers);
-    return saved;
-  };
-  const fact = async (name: string) => (await look()).facts.find((f) => f.name === name);
-  return { as, ...ids, look, claimOf, decide, write, fact };
-}
-/** Requests that would have left the server. Nothing in these tests reaches the network. */
-let sent: { url: string; body: string }[] = [];
-const realFetch = globalThis.fetch;
-beforeEach(() => {
-  jest.useFakeTimers();
-  sent = [];
-  globalThis.fetch = Object.assign(async (url: unknown, init?: RequestInit) => {
-    sent.push({ url: String(url), body: String(init?.body) });
-    return new Response("{}", { status: 400 });
-  }, { preconnect: realFetch.preconnect });
-});
-afterEach(() => { jest.useRealTimers(); globalThis.fetch = realFetch; delete process.env.ANTHROPIC_API_KEY; });
+beforeEach(() => { jest.useFakeTimers(); });
+afterEach(() => { jest.useRealTimers(); });
 
 describe("writing first", () => {
   test("a new project opens straight into a saved script, with no premise or beats asked for", async () => {
@@ -344,6 +284,7 @@ describe("ownership", () => {
     const objectKey = (await p.fact("Marrow"))!.objectKey;
     const scene = (await p.look()).story!.scenes[0]!.key;
     const changeId = await p.as.mutation(api.story.proposeChange, { documentId, sceneKey: scene, before: "wool", after: "tweed", reason: "x" });
+    const question = await p.as.mutation(api.reader.prepare, { documentId, model: "local" });
     const x = other.as;
     const calls: Record<string, () => Promise<unknown>> = {
       createDocument: () => x.mutation(api.writing.createDocument, { projectId, title: "x", kind: "markdown" }),
@@ -375,9 +316,13 @@ describe("ownership", () => {
       listChanges: () => x.query(api.story.listChanges, { projectId }),
       proposeChange: () => x.mutation(api.story.proposeChange, { documentId, sceneKey: scene, before: "wool", after: "x", reason: "x" }),
       decideChange: () => x.mutation(api.story.decideChange, { changeId, action: "apply", baseVersion: 1 }),
-      aiStatus: () => x.query(api.reader.status, { documentId }),
+      aiPlan: () => x.query(api.reader.plan, { documentId, depth: "quick" }),
+      aiRuns: () => x.query(api.reader.runs, { documentId }),
       aiConsent: () => x.mutation(api.reader.setConsent, { projectId, allowed: true }),
-      aiRequest: () => x.mutation(api.reader.request, { documentId, requestKey: "x" }),
+      aiRequest: () => x.mutation(api.reader.request, { documentId, requestKey: "x", depth: "quick" }),
+      aiCancel: () => x.mutation(api.reader.cancel, { documentId }),
+      aiPrepare: () => x.mutation(api.reader.prepare, { documentId, model: "x" }),
+      aiSubmit: () => x.mutation(api.reader.submit, { runId: question!.runId, answer: { scenes: [] } }),
     };
     for (const [name, call] of Object.entries(calls)) {
       const result = await call().then(() => "allowed", (e: Error) => e.message);
@@ -400,105 +345,5 @@ describe("ownership", () => {
     await a.as.mutation(api.preferences.set, { values: { theme: "signal" } });
     expect(await a.as.query(api.preferences.get, {})).toEqual({ theme: "signal", size: 17 });
     expect(await b.as.query(api.preferences.get, {})).toEqual({});
-  });
-});
-
-describe("AI reading", () => {
-  // The provider's library refuses to start where there is a page, and the server has none.
-  const page = Object.getOwnPropertyDescriptor(globalThis, "window")!;
-  beforeEach(() => { Object.defineProperty(globalThis, "window", { value: undefined, configurable: true, writable: true }); });
-  afterEach(() => { Object.defineProperty(globalThis, "window", page); });
-  const answer = (scenes: { id: string; findings: Record<string, string>[] }[]) => ({
-    scenes: scenes.map((s) => ({
-      id: s.id, summary: "Marrow tends the lamp.",
-      findings: s.findings.map((f) => ({ kind: "character-detail", other: "", detail: "personality", statement: "Stubborn", basis: "interpreted", certainty: "medium", ...f })),
-    })),
-  });
-  async function run(t: ReturnType<typeof setup>, p: Awaited<ReturnType<typeof project>>, make: (ids: string[]) => unknown, during?: () => Promise<unknown>) {
-    process.env.ANTHROPIC_API_KEY = "test-only";
-    await p.as.mutation(api.reader.setConsent, { projectId: p.projectId, allowed: true });
-    await p.as.mutation(api.reader.request, { documentId: p.documentId, requestKey: crypto.randomUUID() });
-    const row = (await t.run((ctx) => ctx.db.query("aiRuns").order("desc").first()))!;
-    expect(await t.mutation(internal.reader.begin, { runId: row._id })).toBe(true);
-    expect(await t.mutation(internal.reader.begin, { runId: row._id })).toBe(false);
-    await during?.();
-    await t.mutation(internal.reader.finish, { runId: row._id, answer: make(row.scenes.map((s) => s.key)) });
-    // The scheduled call finds the run already taken, so it sends nothing. It must not be left waiting:
-    // in Bun a zero-delay fake timer that never runs stops every later one in the same process.
-    await t.finishAllScheduledFunctions(jest.runAllTimers);
-    expect(sent).toEqual([]);
-    return (await t.run((ctx) => ctx.db.get(row._id)))!;
-  }
-
-  test("sends nothing without a key, permission, and a request", async () => {
-    const t = setup();
-    const p = await project(t);
-    const ask = (requestKey = "k") => p.as.mutation(api.reader.request, { documentId: p.documentId, requestKey });
-    await expect(ask()).rejects.toThrow("not set up");
-    process.env.ANTHROPIC_API_KEY = "test-only";
-    await expect(ask()).rejects.toThrow("Allow AI reading");
-    await p.write(`${SCRIPT}\nMore.`);
-    expect(await t.run((ctx) => ctx.db.query("aiRuns").collect())).toHaveLength(0);
-    await p.as.mutation(api.reader.setConsent, { projectId: p.projectId, allowed: true });
-    expect(await ask()).toEqual({ runs: 1 });
-    expect(await ask()).toEqual({ runs: 0 });
-    // Permission withdrawn before it was sent.
-    await p.as.mutation(api.reader.setConsent, { projectId: p.projectId, allowed: false });
-    const [row] = await t.run((ctx) => ctx.db.query("aiRuns").collect());
-    await t.finishAllScheduledFunctions(jest.runAllTimers);
-    expect(sent).toEqual([]);
-    expect(await t.run((ctx) => ctx.db.get(row!._id))).toMatchObject({ status: "failed", error: expect.stringContaining("turned off") });
-  });
-
-  test("keeps only findings whose quote is in the scene, as suggestions with their source", async () => {
-    const t = setup();
-    const p = await project(t);
-    await p.decide("character:tobin", "reject");
-    const row = await run(t, p, ([first]) => answer([{ id: first!, findings: [
-      { subject: "Marrow", quote: "trims the wick by touch" },
-      { subject: "Marrow", detail: "wound", quote: "She lost a son at sea." },
-      { subject: "Captain Vale", detail: "fear", quote: "trims the wick by touch" },
-    ] }, { id: "not-sent", findings: [{ subject: "Marrow", quote: "trims" }] }]));
-    expect(row).toMatchObject({ status: "done", found: 1, dropped: 3 });
-    expect(row.context.some((id) => id.startsWith("rejected:character:tobin"))).toBe(true);
-    const w = await p.look();
-    const claim = p.claimOf(w, "character:marrow#personality")!;
-    expect(claim).toMatchObject({ state: "pending", origin: "inferred", reader: "claude-opus-5-6" });
-    expect(w.facts).toHaveLength(0);
-    // Approved details join the fact they are about.
-    await p.decide("character:marrow", "approve");
-    await p.decide("character:marrow#personality", "approve");
-    expect(await p.fact("Marrow")).toMatchObject({ version: 2, fields: { ageRange: "60s", personality: "Stubborn" }, check: { status: "supported" } });
-    await p.write(SCRIPT.replace("trims the wick by touch", "sleeps"));
-    expect((await p.fact("Marrow"))!.check.status).toBe("absent");
-  });
-
-  test("an answer about text that has changed is not shown", async () => {
-    const t = setup();
-    const p = await project(t);
-    await run(t, p, ([first]) => answer([{ id: first!, findings: [{ subject: "Marrow", quote: "trims the wick" }] }]),
-      () => p.write(SCRIPT.replace("trims the wick", "lights the lamp")));
-    expect((await p.look()).claims.some((c) => c.reader !== "rules")).toBe(false);
-  });
-
-  test("a permitted request is sent once, and a refused one says so", async () => {
-    const t = setup();
-    const p = await project(t);
-    process.env.ANTHROPIC_API_KEY = "test-only";
-    await p.as.mutation(api.reader.setConsent, { projectId: p.projectId, allowed: true });
-    await p.as.mutation(api.reader.request, { documentId: p.documentId, requestKey: "once" });
-    await t.finishAllScheduledFunctions(jest.runAllTimers);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.body).toContain("trims the wick by touch");
-    const [row] = await t.run((ctx) => ctx.db.query("aiRuns").collect());
-    expect(row).toMatchObject({ status: "failed", error: "The AI service did not accept the request." });
-    expect((await p.look()).claims.some((c) => c.reader !== "rules")).toBe(false);
-  });
-
-  test("a malformed answer fails as a whole", async () => {
-    const t = setup();
-    const p = await project(t);
-    expect(await run(t, p, () => ({ scenes: "no" }))).toMatchObject({ status: "failed" });
-    expect((await p.look()).claims.some((c) => c.reader !== "rules")).toBe(false);
   });
 });

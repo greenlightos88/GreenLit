@@ -33,6 +33,13 @@
 .set-options label:hover span { background: var(--btn); }
 .set-options :checked + span { background: var(--ink); color: var(--card); }
 .set-options :focus-visible + span { outline: 2.5px solid var(--ink); outline-offset: 2px; }
+.set-field { font: inherit; font-size: .9375rem; min-height: 44px; max-width: 60%; padding: 6px 12px; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: min(var(--r), 12px); text-overflow: ellipsis; }
+.set-money { display: flex; align-items: center; gap: 6px; }
+.set-money input { width: 6.5em; max-width: none; }
+.set-row .g-button, .set-row > b { flex: none; }
+.set-row small[data-bad] { color: var(--bad); }
+.set-key { display: grid; gap: 14px; padding: 4px 0 22px; max-width: 34rem; }
+.set-key a { text-decoration: underline; }
 .set-range { display: flex; align-items: center; gap: 12px; }
 .set-range input { accent-color: var(--ink); width: 170px; height: 40px; }
 .set-range output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -188,7 +195,10 @@
   .home-list li > a:first-child strong { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
-  .set-row:has(.set-options, .set-range) { flex-wrap: wrap; }
+  .set-row:has(.set-options, .set-range, select) { flex-wrap: wrap; }
+  .set-row select { max-width: 100%; width: 100%; }
+  .set-service .set-row { flex-wrap: wrap; }
+  .set-service .set-row > span:first-child { flex-basis: 100%; }
   .set-row legend { width: 100%; padding-bottom: 6px; }
   .set-options { justify-content: flex-start; }
   .versus { grid-template-columns: minmax(0, 1fr); }

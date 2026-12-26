@@ -2,6 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { SignOutButton, useUser } from "@clerk/react";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
+import { AiSettings } from "./AiSettings";
 import { DEFAULTS, setPreference, THEMES, usePreferences } from "./preferences";
 import type { Preferences } from "./preferences";
 import { keyName, say } from "./ui";
@@ -54,7 +55,7 @@ export function SettingsPage() {
         <button type="button" className="g-button quiet" onClick={() => (router.history.canGoBack() ? router.history.back() : void router.navigate({ to: "/" }))}><Icon name="back" />Back</button>
       </header>
       <div className="settings-body">
-        <nav aria-label="Settings sections">{[["look", "Appearance"], ["writing", "Writing"], ["keys", "Shortcuts"], ["account", "Account"], ["earlier", "Earlier screens"]].map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}</nav>
+        <nav aria-label="Settings sections">{[["look", "Appearance"], ["writing", "Writing"], ["ai", "AI"], ["keys", "Shortcuts"], ["account", "Account"], ["earlier", "Earlier screens"]].map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}</nav>
         <main>
           <h1>Settings</h1>
           <p className="dim">Saved to your account, so they follow you to other devices.</p>
@@ -77,6 +78,7 @@ export function SettingsPage() {
             <Switch name="spellcheck" label="Check spelling" />
             <Switch name="smartQuotes" label="Curly quotes in Markdown" />
           </Section>
+          <Section id="ai" title="AI"><AiSettings /></Section>
           <Section id="keys" title="Shortcuts">
             <dl className="set-keys">{SHORTCUTS.map(([t, k]) => <div key={t}><dt>{t}</dt><dd><kbd>{keyName(k)}</kbd></dd></div>)}</dl>
           </Section>

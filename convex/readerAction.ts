@@ -2,60 +2,105 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { v } from "convex/values";
+import type { FunctionReturnType } from "convex/server";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import { AI_MODEL, SYSTEM, answerSchema } from "./domain/writing/extraction";
+import { addressOf, providerOf } from "./domain/inference/catalog";
+import type { Usage } from "./domain/inference/catalog";
+import { askChat, failureOf, parseAnswer, retryAfter, stoppedBy } from "./domain/inference/chat";
+import type { Reply } from "./domain/inference/chat";
+import { open, ownerOf, vaultKeys } from "./domain/inference/vault";
+import { MAX_ANSWER_TOKENS, SYSTEM, answerJsonSchema, answerSchema } from "./domain/writing/extraction";
+import { TIMEOUT_MS } from "./reader";
 
-/** Sends one batch of scenes to the model. The key comes from the deployment and never reaches a browser. */
+type Job = NonNullable<FunctionReturnType<typeof internal.reader.begin>>;
+const ASK_IF_WANTED_MS = 5_000;
+
+/** Sends one batch of scenes. The key is opened here and goes only to its own service. Nothing here is logged. */
 export const run = internalAction({
-  args: { runId: v.id("aiRuns"), prompt: v.string() },
-  handler: async (ctx, { runId, prompt }) => {
-    if (!(await ctx.runMutation(internal.reader.begin, { runId }))) return;
-    const fail = (error: string) => ctx.runMutation(internal.reader.finish, { runId, error });
+  args: { runId: v.id("aiRuns") },
+  handler: async (ctx, { runId }) => {
+    const job = await ctx.runMutation(internal.reader.begin, { runId });
+    if (!job) return;
+    const stop = new AbortController();
+    const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(TIMEOUT_MS[job.depth])]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const watch = async (): Promise<void> => {
+      if (signal.aborted) return;
+      if (!(await ctx.runQuery(internal.reader.wanted, { runId, attempt: job.attempt }).catch(() => true))) stop.abort();
+      else timer = setTimeout(() => void watch(), ASK_IF_WANTED_MS);
+    };
+    timer = setTimeout(() => void watch(), ASK_IF_WANTED_MS);
+    let reply: Reply;
     try {
-      const client = new Anthropic({ timeout: 8 * 60_000, maxRetries: 2 });
-      const message = await client.beta.messages.stream({
-        model: AI_MODEL,
-        max_tokens: 32_000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system: SYSTEM,
-        output_config: { effort: "medium", format: zodOutputFormat(answerSchema) },
-        messages: [{ role: "user", content: prompt }],
-      }).finalMessage();
-      if (message.stop_reason !== "end_turn") {
-        await fail(REASONS[message.stop_reason ?? ""] ?? "The model stopped early, so none of its answer was used.");
-        return;
-      }
-      const text = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-      let answer: unknown;
-      try {
-        answer = JSON.parse(text);
-      } catch {
-        await fail("The answer was cut off, so none of it was used.");
-        return;
-      }
-      await ctx.runMutation(internal.reader.finish, {
-        runId, answer, servedBy: message.model, inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens,
-      });
-    } catch (error) {
-      await fail(explain(error));
+      reply = await send(job, signal);
+    } catch {
+      reply = { ok: false, failure: "service-problem", sent: true };
+    } finally {
+      clearTimeout(timer);
+      // So a check already on its way does not start another.
+      stop.abort();
     }
+    await ctx.runMutation(internal.reader.finish, {
+      runId, attempt: job.attempt,
+      ...(reply.ok
+        ? { answer: reply.answer, servedBy: reply.model, sent: true, usage: reply.usage }
+        : { failure: reply.failure, sent: reply.sent, ...(reply.usage ? { usage: reply.usage } : {}), ...(reply.retryAfterMs ? { retryAfterMs: reply.retryAfterMs } : {}) }),
+    });
   },
 });
 
-const REASONS: Record<string, string> = {
-  refusal: "The model declined to read these scenes. Your script and facts are unchanged.",
-  max_tokens: "The answer was too long and was cut off, so none of it was used.",
-  schema_enforcement_failed: "The answer was not in the expected form, so none of it was used. Try again.",
-};
+async function send(job: Job, signal: AbortSignal): Promise<Reply> {
+  const ask = { model: job.model, system: SYSTEM, prompt: job.prompt, schema: answerJsonSchema(), maxTokens: MAX_ANSWER_TOKENS };
+  const { AI_SERVER_URL, AI_SERVER_KEY, AI_SHARED_ACCOUNT, AI_SHARED_TOKEN } = process.env;
+  if (job.provider === "server") return askChat({ baseUrl: AI_SERVER_URL!.replace(/\/+$/, ""), signal, ...(AI_SERVER_KEY ? { key: AI_SERVER_KEY } : {}) }, ask);
+  const provider = providerOf(job.provider === "shared" ? "cloudflare" : job.provider)!;
+  let key: string;
+  if (job.provider === "shared") key = AI_SHARED_TOKEN!;
+  else {
+    try {
+      key = await open(vaultKeys(process.env.KEY_VAULT_KEYS), ownerOf(job.userId, provider.id), job.key!);
+    } catch {
+      return { ok: false, failure: "key-lost", sent: false };
+    }
+  }
+  if (provider.api === "anthropic") return askAnthropic(key, job, signal);
+  const extra = { reasoning_effort: job.depth === "deep" ? "medium" : "low", ...(provider.id === "openai" ? { store: false } : {}) };
+  return askChat({ baseUrl: addressOf(provider, job.provider === "shared" ? AI_SHARED_ACCOUNT : job.key?.account), key, signal, extra }, ask);
+}
 
-/** What the creator can do about it. The provider's own message stays out of the page: it can quote the request. */
-function explain(error: unknown): string {
-  if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) return "The server’s AI key was not accepted.";
-  if (error instanceof Anthropic.RateLimitError) return "The AI service is busy. Try again in a few minutes.";
-  if (error instanceof Anthropic.BadRequestError) return "The AI service did not accept the request.";
-  if (error instanceof Anthropic.APIConnectionError) return "The AI service could not be reached. Try again.";
-  if (error instanceof Anthropic.APIError) return "The AI service had a problem. Try again.";
-  return "The reading failed. Try again.";
+/** The address is given so that a setting in the environment cannot send keys elsewhere. */
+export const anthropic = (apiKey: string) =>
+  new Anthropic({ apiKey, authToken: null, baseURL: providerOf("anthropic")!.baseUrl, maxRetries: 0, logLevel: "off", fetchOptions: { redirect: "error" } });
+
+async function askAnthropic(key: string, job: Job, signal: AbortSignal): Promise<Reply> {
+  try {
+    const message = await anthropic(key).beta.messages.stream({
+      model: job.model,
+      max_tokens: MAX_ANSWER_TOKENS,
+      system: SYSTEM,
+      output_config: { effort: job.depth === "deep" ? "medium" : "low", format: zodOutputFormat(answerSchema) },
+      messages: [{ role: "user", content: job.prompt }],
+      // Haiku has no second model to turn to when it declines, and refuses the setting.
+      ...(job.model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const }),
+    }, { signal }).finalMessage();
+    const usage: Usage = {
+      input: message.usage.input_tokens + (message.usage.cache_creation_input_tokens ?? 0), output: message.usage.output_tokens, cacheRead: message.usage.cache_read_input_tokens ?? 0,
+    };
+    if (message.stop_reason !== "end_turn") {
+      const failure = message.stop_reason === "refusal" ? "declined" : message.stop_reason === "max_tokens" ? "too-long" : "bad-form";
+      return { ok: false, failure, sent: true, usage };
+    }
+    const answer = parseAnswer(message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""));
+    return answer === undefined ? { ok: false, failure: "bad-form", sent: true, usage } : { ok: true, answer, model: message.model, usage };
+  } catch (error) {
+    if (signal.aborted) return { ok: false, failure: stoppedBy(signal), sent: true };
+    if (error instanceof Anthropic.APIConnectionError) return { ok: false, failure: "unreachable", sent: false };
+    if (error instanceof Anthropic.APIError && error.status) {
+      const wait = retryAfter(error.headers?.get("retry-after"), Date.now());
+      const failure = error.type === "billing_error" || /credit balance/i.test(error.message) ? "no-credit" : failureOf(error.status, "");
+      return { ok: false, failure, sent: error.status >= 500, ...(wait ? { retryAfterMs: wait } : {}) };
+    }
+    return { ok: false, failure: "service-problem", sent: true };
+  }
 }

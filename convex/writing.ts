@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
+import { planSettledReading } from "./reader";
 import {
   addEdit, checkText, cleanTitle, createDocumentRow, liveOf, makeRevision, openDocument, openProject, partText, revisionOf, revisionText, setLive, textOf, writeHead,
 } from "./writingStore";
@@ -136,6 +137,7 @@ export const readDocument = internalMutation({
     }
     await setLive(ctx, live, { readingDueAt: undefined });
     await readLatest(ctx, document, live.savedByUserId);
+    if ((await ctx.db.get(document._id))!.currentRevision !== document.currentRevision) await planSettledReading(ctx, document._id);
   },
 });
 
