@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { destinationOf, keyOf, monthTotal, serverDestinations, settingsOf } from "./aiStore";
@@ -55,17 +55,17 @@ export const set = mutation({
     const next = { provider: row?.provider, quickModel: row?.quickModel, deepModel: row?.deepModel, limitMicros: row?.limitMicros ?? DEFAULT_LIMIT_MICROS };
     if (args.provider !== undefined) {
       const id = args.provider ?? undefined;
-      if (id !== undefined && !(providerOf(id) ? await keyOf(ctx, userId, id) : serverDestinations().some((d) => d.id === id))) throw new Error("Add a key for that service first.");
+      if (id !== undefined && !(providerOf(id) ? await keyOf(ctx, userId, id) : serverDestinations().some((d) => d.id === id))) throw new ConvexError("Add a key for that service first.");
       if (id !== next.provider) Object.assign(next, { provider: id, quickModel: undefined, deepModel: undefined });
     }
     for (const field of ["quickModel", "deepModel"] as const) {
       const id = args[field];
       if (id === undefined) continue;
-      if (!next.provider || !modelOf(next.provider, id)) throw new Error("Choose a model from the list.");
+      if (!next.provider || !modelOf(next.provider, id)) throw new ConvexError("Choose a model from the list.");
       next[field] = id;
     }
     if (args.limitMicros !== undefined) {
-      if (!Number.isInteger(args.limitMicros) || args.limitMicros < 0 || args.limitMicros > HIGHEST_LIMIT_MICROS) throw new Error("Choose a monthly limit from $0 to $200.");
+      if (!Number.isInteger(args.limitMicros) || args.limitMicros < 0 || args.limitMicros > HIGHEST_LIMIT_MICROS) throw new ConvexError("Choose a monthly limit from $0 to $200.");
       next.limitMicros = args.limitMicros;
     }
     if (row) await ctx.db.patch(row._id, next);

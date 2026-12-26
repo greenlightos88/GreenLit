@@ -1,6 +1,7 @@
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { applySplice } from "../convex/domain/writing/text";
-import { DocumentSync } from "../src/writing/sync";
+import { DocumentSync, message } from "../src/writing/sync";
 import type { Journal, JournalEntry, ServerDraft, Transport } from "../src/writing/sync";
 
 /** A stand-in with the same rules as `saveDraft`. */
@@ -206,4 +207,10 @@ describe("DocumentSync", () => {
     for (const word of typed) expect(server.head.text.split(/\s+/)).toContain(word);
     expect(devices.map((d) => d.screen.text)).toEqual([server.head.text, server.head.text]);
   });
+});
+
+test("people see what we wrote for them, and nothing technical", () => {
+  expect(message(new ConvexError("Give it a title."))).toBe("Give it a title.");
+  expect(message(new Error("[CONVEX M(x)] Server Error\nUncaught Error: Give it a title.\n  at x"))).toBe("Give it a title.");
+  expect(message(new Error("[Request ID: 1] Server Error"))).toBe("Something went wrong on the server. Try again.");
 });

@@ -32,7 +32,7 @@ export function ReadWithAi({ documentId, onClose }: Props & { onClose: () => voi
 const outcome = (r: Run): string => {
   const cost = r.costMicros ? ` ${r.costIsGuess ? "Counted as at most" : "Cost"} ${money(r.costMicros)}.` : "";
   if (r.status !== "done") return `${r.error ?? "Stopped."}${cost}`;
-  return `${r.model}${r.automatic ? ", automatic" : ""}. ${plural(r.found, "suggestion")}.${r.dropped ? ` ${r.dropped} left out because their quotes were not in the script.` : ""}${cost}`;
+  return `${r.model}${r.automatic ? ", automatic" : ""}. ${plural(r.found, "suggestion")}.${r.dropped ? ` ${r.dropped} left out because ${r.dropped === 1 ? "its quote was" : "their quotes were"} not in the script.` : ""}${cost}`;
 };
 
 function Hosted({ documentId, runs }: Props & { runs: Run[] }) {
@@ -56,7 +56,7 @@ function Hosted({ documentId, runs }: Props & { runs: Run[] }) {
       <dl className="fields">
         <div><dt>What is sent</dt><dd>{next.scenes ? `${plural(next.scenes, "scene")} (about ${plural(Math.round(next.characters / 5.5), "word")}), with related approved facts and scene summaries` : "Nothing. Every scene has been read."}</dd></div>
         <div><dt>Sent to</dt><dd>{service.name}, {service.model}{service.kind === "own" ? ", with your key" : ""}. {service.dataNote}</dd></div>
-        {next.scenes ? <div><dt>Cost</dt><dd>{service.kind === "own" ? `About ${money(next.micros)}, paid to ${service.name} by you.` : ""} {service.costNote ?? ""}</dd></div> : null}
+        {next.scenes && (service.kind === "own" || service.costNote) ? <div><dt>Cost</dt><dd>{service.kind === "own" ? `About ${money(next.micros)}, paid to ${service.name} by you.` : ""} {service.costNote ?? ""}</dd></div> : null}
         {plan.waiting > next.scenes ? <div><dt>Left for next time</dt><dd>{plural(plan.waiting - next.scenes, "scene")}</dd></div> : null}
       </dl>
       {active.length ? (
@@ -67,11 +67,11 @@ function Hosted({ documentId, runs }: Props & { runs: Run[] }) {
             <button
               type="button" className="g-button main" disabled={!next.scenes}
               onClick={async () => { await attempt(request({ documentId, requestKey, depth })); setRequestKey(crypto.randomUUID()); }}
-            >Read {plural(next.scenes, "scene")}</button>
+            >{next.scenes ? `Read ${plural(next.scenes, "scene")}` : "Nothing new to read"}</button>
             <button type="button" className="g-button quiet" onClick={() => allow(false)}>Stop allowing</button>
           </div>
-          <label className="set-row"><span>Read more closely<small>A stronger model reads the scenes again. It costs more.</small></span><input type="checkbox" role="switch" checked={closer} onChange={(e) => setCloser(e.target.checked)} /></label>
-          <label className="set-row"><span>Read new scenes by itself<small>A few minutes after you stop writing, inside your monthly limit</small></span><input type="checkbox" role="switch" checked={plan.automatic} onChange={(e) => allow(true, e.target.checked)} /></label>
+          {service.kind === "own" ? <label className="set-row"><span>Read more closely<small>A stronger model reads the scenes again. It costs more.</small></span><input type="checkbox" role="switch" checked={closer} onChange={(e) => setCloser(e.target.checked)} /></label> : null}
+          <label className="set-row"><span>Read new scenes by itself<small>A few minutes after you stop writing{service.kind === "own" ? ", inside your monthly limit" : ""}</small></span><input type="checkbox" role="switch" checked={plan.automatic} onChange={(e) => allow(true, e.target.checked)} /></label>
         </>
       ) : (
         <div className="g-actions"><button type="button" className="g-button main" onClick={() => allow(true)}>Allow for this project</button><span className="dim">Allowing does not send anything yet.</span></div>
@@ -93,7 +93,7 @@ function Local({ documentId }: Props) {
       </dl>
       {reading.error ? <p className="g-note bad" role="alert">{reading.error}</p> : null}
       {reading.documentId ? <p className="g-note" role="status">Reading… {reading.left ? `${plural(reading.left, "scene")} to go.` : ""} Keep GreenLit open. You can close this box and keep writing. <button type="button" className="g-button small" onClick={stopLocalReading}>Stop</button></p>
-        : <div className="g-actions"><button type="button" className="g-button main" disabled={!plan?.waiting} onClick={() => void readLocally(convex, documentId)}>Read {plural(plan?.waiting ?? 0, "scene")}</button></div>}
+        : <div className="g-actions"><button type="button" className="g-button main" disabled={!plan?.waiting} onClick={() => void readLocally(convex, documentId)}>{plan?.waiting ? `Read ${plural(plan.waiting, "scene")}` : "Nothing new to read"}</button></div>}
     </>
   );
 }

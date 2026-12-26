@@ -6,7 +6,6 @@
 import type { ConvexReactClient } from "convex/react";
 import { create } from "zustand";
 import { askChat, localAddress } from "@domain/inference/chat";
-import { answerJsonSchema } from "@domain/writing/extraction";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { message } from "@/writing/sync";
@@ -14,7 +13,7 @@ import { message } from "@/writing/sync";
 export interface LocalModel { on: boolean; url: string; model: string }
 const KEY = "greenlit.local-model";
 const START: LocalModel = { on: false, url: "http://localhost:11434/v1", model: "" };
-/** A small computer can take several minutes over a few scenes. */
+/** A small computer can take several minutes over a few scenes, so models are asked not to think out loud first. */
 const TIMEOUT_MS = 20 * 60_000;
 
 function stored(): LocalModel {
@@ -69,8 +68,8 @@ export async function readLocally(convex: ConvexReactClient, documentId: Id<"wri
       if (!asked) break;
       useLocalReading.setState({ left: asked.scenes + asked.left });
       const reply = await askChat(
-        { baseUrl: localAddress(url), signal: AbortSignal.any([halt.signal, AbortSignal.timeout(TIMEOUT_MS)]), extra: { reasoning_effort: "low" } },
-        { model, system: asked.system, prompt: asked.prompt, schema: answerJsonSchema(), maxTokens: 6_000 },
+        { baseUrl: localAddress(url), signal: AbortSignal.any([halt.signal, AbortSignal.timeout(TIMEOUT_MS)]), extra: { reasoning_effort: "none" } },
+        { model, system: asked.system, prompt: asked.prompt, schema: asked.schema, maxTokens: 6_000 },
       );
       const kept = await convex.mutation(api.reader.submit, { runId: asked.runId, ...(reply.ok ? { answer: reply.answer, usage: reply.usage } : { failure: reply.failure }) });
       // The same scenes would only fail again.

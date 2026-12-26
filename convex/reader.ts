@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
@@ -10,7 +10,7 @@ import type { Model, Usage } from "./domain/inference/catalog";
 import { EXPLAIN, PASSES } from "./domain/inference/chat";
 import type { Failure } from "./domain/inference/chat";
 import {
-  AI_READER_VERSION, BATCH_CHARS, DEVICE_BATCH_CHARS, DEVICE_CONTEXT_CHARS, MAX_ANSWER_TOKENS, MAX_BATCHES, SYSTEM, acceptAnswer, batches, buildPrompt,
+  AI_READER_VERSION, BATCH_CHARS, DEVICE_BATCH_CHARS, DEVICE_CONTEXT_CHARS, MAX_ANSWER_TOKENS, MAX_BATCHES, SYSTEM, acceptAnswer, answerJsonSchema, batches, buildPrompt,
 } from "./domain/writing/extraction";
 import { buildMemory, contextFor } from "./domain/writing/memory";
 import { checkFact, claimsByKey } from "./domain/writing/review";
@@ -38,8 +38,12 @@ const LOST_AFTER_MS = 10 * 60_000;
 const DEVICE_LOST_AFTER_MS = 60 * 60_000;
 const MAX_ATTEMPTS = 3;
 const RETRY_MS = 20_000;
-/** Runs at once on this server, for everyone. Others wait. One writer has one at a time. */
-const atOnce = () => Math.max(1, Number(process.env.AI_MAX_RUNNING) || 8);
+/**
+ * Runs at once on this server, for everyone. Others wait. One writer has one at a
+ * time. Convex's free plan runs 8 scheduled jobs at once, and reading the script
+ * after a save needs some of them.
+ */
+const atOnce = () => Math.max(1, Number(process.env.AI_MAX_RUNNING) || 4);
 /** An automatic reading waits this long after the last change. */
 const SETTLED_MS = 3 * 60_000;
 
@@ -107,7 +111,7 @@ export const setConsent = mutation({
       return;
     }
     const destination = await destinationOf(ctx, userId);
-    if (!destination || destination.id !== provider) throw new Error("Your AI service changed. Look at it again before you allow it.");
+    if (!destination || destination.id !== provider) throw new ConvexError("Your AI service changed. Look at it again before you allow it.");
     if (current?.provider === provider) {
       if (automatic !== undefined) await ctx.db.patch(current._id, { automatic });
       return;
@@ -145,9 +149,9 @@ export const request = mutation({
     const known = await ctx.db.query("aiRuns").withIndex("by_request", (q) => q.eq("documentId", document._id).eq("requestKey", args.requestKey)).first();
     if (known) return { runs: 0 };
     const destination = await destinationOf(ctx, userId);
-    if (!destination) throw new Error("Choose an AI service in Settings first.");
-    if (!(await consentFor(ctx, document.projectId, destination.id))) throw new Error("Allow AI reading for this project first.");
-    if ((await activeRuns(ctx, document._id)).length) throw new Error("A reading is already under way.");
+    if (!destination) throw new ConvexError("Choose an AI service in Settings first.");
+    if (!(await consentFor(ctx, document.projectId, destination.id))) throw new ConvexError("Allow AI reading for this project first.");
+    if ((await activeRuns(ctx, document._id)).length) throw new ConvexError("A reading is already under way.");
     await makeRevision(ctx, document._id, { reason: "auto", userId });
     return { runs: await enqueue(ctx, (await ctx.db.get(document._id))!, userId, destination, args) };
   },
@@ -405,7 +409,7 @@ export const prepare = mutation({
     const opened = await openDocument(ctx, args.documentId);
     const { userId } = opened;
     const others = await activeRuns(ctx, opened.document._id);
-    if (others.some((r) => r.provider !== "device")) throw new Error("A reading is already under way.");
+    if (others.some((r) => r.provider !== "device")) throw new ConvexError("A reading is already under way.");
     // Left by a page that was closed.
     for (const run of others) await ctx.db.patch(run._id, { status: "cancelled", error: "The page was closed before this was finished.", finishedAt: Date.now() });
     await makeRevision(ctx, opened.document._id, { reason: "auto", userId });
@@ -421,20 +425,21 @@ export const prepare = mutation({
       byUserId: userId, createdAt: Date.now(), startedAt: Date.now(),
     });
     await ctx.scheduler.runAfter(DEVICE_LOST_AFTER_MS, internal.reader.expireDevice, { runId });
-    return { runId, system: SYSTEM, prompt, scenes: scenes.length, left: waiting.length - scenes.length };
+    return { runId, system: SYSTEM, schema: answerJsonSchema(), prompt, scenes: scenes.length, left: waiting.length - scenes.length };
   },
 });
 export const submit = mutation({
   args: { runId: v.id("aiRuns"), answer: v.optional(v.any()), failure: v.optional(v.string()), usage: v.optional(usage) },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
-    if (!run) throw new Error("Forbidden.");
+    if (!run) throw new ConvexError("Forbidden.");
     await openDocument(ctx, run.documentId);
-    if (run.provider !== "device") throw new Error("Forbidden.");
+    if (run.provider !== "device") throw new ConvexError("Forbidden.");
     if (run.status !== "running") return false;
-    if (JSON.stringify(args.answer ?? null).length > 200_000) throw new Error("The answer was too long.");
+    if (JSON.stringify(args.answer ?? null).length > 200_000) throw new ConvexError("The answer was too long.");
     const kept = args.failure ? null : await keepAnswer(ctx, run, args.answer, run.model);
-    const why = args.failure && Object.hasOwn(EXPLAIN, args.failure) ? EXPLAIN[args.failure as Failure] : EXPLAIN["bad-form"];
+    const why = args.failure === "too-long" ? "The model ran out of room before it finished. Give it a context length of 16,384 or more in the program that runs it."
+      : args.failure && Object.hasOwn(EXPLAIN, args.failure) ? EXPLAIN[args.failure as Failure] : EXPLAIN["bad-form"];
     await ctx.db.patch(run._id, {
       ...(kept ? { status: "done" as const, ...kept } : { status: "failed" as const, error: why }), finishedAt: Date.now(), costMicros: 0,
       ...(args.usage ? { inputTokens: args.usage.input, outputTokens: args.usage.output } : {}),

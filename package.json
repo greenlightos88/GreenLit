@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "bun test",
-    "lint": "oxlint src convex tests",
+    "lint": "oxlint src convex tests evals",
     "typecheck": "tsc --noEmit && tsc --noEmit -p convex/tsconfig.json",
     "audit": "bun audit",
     "check": "bun run typecheck && bun run test && bun run lint && bun run guard:convex-refs && bun run build",

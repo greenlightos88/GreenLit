@@ -10,6 +10,7 @@
 
 import type * as aiAccount from "../aiAccount.js";
 import type * as aiStore from "../aiStore.js";
+import type * as anthropic from "../anthropic.js";
 import type * as canon from "../canon.js";
 import type * as compilerPersistence from "../compilerPersistence.js";
 import type * as domain_compiler_breakdown from "../domain/compiler/breakdown.js";
@@ -72,6 +73,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   aiAccount: typeof aiAccount;
   aiStore: typeof aiStore;
+  anthropic: typeof anthropic;
   canon: typeof canon;
   compilerPersistence: typeof compilerPersistence;
   "domain/compiler/breakdown": typeof domain_compiler_breakdown;

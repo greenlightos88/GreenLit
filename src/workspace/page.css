@@ -36,6 +36,7 @@
 .set-field { font: inherit; font-size: .9375rem; min-height: 44px; max-width: 60%; padding: 6px 12px; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: min(var(--r), 12px); text-overflow: ellipsis; }
 .set-money { display: flex; align-items: center; gap: 6px; }
 .set-money input { width: 6.5em; max-width: none; }
+.settings #ai > .dim:first-of-type { padding-bottom: 14px; }
 .set-row .g-button, .set-row > b { flex: none; }
 .set-row small[data-bad] { color: var(--bad); }
 .set-key { display: grid; gap: 14px; padding: 4px 0 22px; max-width: 34rem; }

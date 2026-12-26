@@ -1,4 +1,5 @@
 /** Shared steps for approved facts. Every write leaves an immutable version behind. No public functions here. */
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { nameKey } from "./domain/writing/reading";
@@ -23,7 +24,7 @@ export const liveFacts = async (ctx: QueryCtx, projectId: Id<"projects">): Promi
 export async function factByKey(ctx: QueryCtx, projectId: Id<"projects">, objectKey: string): Promise<Fact> {
   const fact = await ctx.db.query("projectObjects")
     .withIndex("by_project_key", (q) => q.eq("projectId", projectId).eq("objectKey", objectKey)).unique();
-  if (!fact) throw new Error("Fact not found.");
+  if (!fact) throw new ConvexError("Fact not found.");
   return fact;
 }
 
@@ -66,15 +67,15 @@ export const sameName = (facts: readonly Fact[], kind: string, name: string): Fa
 /** Wording typed by the creator. Only plain text and numbers under plain field names get through. */
 export function cleanFields(fields: Record<string, string | number>): Record<string, string | number> {
   const entries = Object.entries(fields);
-  if (entries.length > 40) throw new Error("Too many fields.");
+  if (entries.length > 40) throw new ConvexError("Too many fields.");
   return Object.fromEntries(entries.map(([key, value]) => {
-    if (!/^[a-z][A-Za-z]{0,40}$/.test(key)) throw new Error(`Unknown field: ${key}`);
+    if (!/^[a-z][A-Za-z]{0,40}$/.test(key)) throw new ConvexError(`Unknown field: ${key}`);
     if (typeof value === "number") {
-      if (!Number.isFinite(value)) throw new Error(`${key} must be a number.`);
+      if (!Number.isFinite(value)) throw new ConvexError(`${key} must be a number.`);
       return [key, value];
     }
     const text = value.trim();
-    if (text.length > 6_000) throw new Error("That text is too long for one fact.");
+    if (text.length > 6_000) throw new ConvexError("That text is too long for one fact.");
     return [key, text];
   }));
 }

@@ -1,4 +1,5 @@
 /** Shared storage steps for scripts and notes. No public functions here. */
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { assertProjectAccess } from "./identity";
@@ -31,27 +32,27 @@ export async function openProject(ctx: QueryCtx, projectId: Id<"projects">) {
 }
 export async function openDocument(ctx: QueryCtx, documentId: Id<"writingDocuments">) {
   const document = await ctx.db.get(documentId);
-  if (!document) throw new Error("Document not found.");
+  if (!document) throw new ConvexError("Document not found.");
   return { document, ...(await openProject(ctx, document.projectId)) };
 }
 
 export const cleanTitle = (title: string): string => {
   const s = title.trim().replace(/\s+/g, " ").slice(0, 200);
-  if (!s) throw new Error("Give it a title.");
+  if (!s) throw new ConvexError("Give it a title.");
   return s;
 };
 const TOO_LONG = "This document is over the 900 KB limit. Split it into two documents.";
 export function checkText(text: string): string {
   const clean = text.replace(/\r\n?/g, "\n");
   if (new TextEncoder().encode(clean).length > MAX_BYTES) {
-    throw new Error(TOO_LONG);
+    throw new ConvexError(TOO_LONG);
   }
   return clean;
 }
 
 async function headOf(ctx: QueryCtx, documentId: Id<"writingDocuments">) {
   const head = await ctx.db.query("writingHeads").withIndex("by_document", (q) => q.eq("documentId", documentId)).unique();
-  if (!head) throw new Error("Document text not found.");
+  if (!head) throw new ConvexError("Document text not found.");
   return head;
 }
 const editsOf = (ctx: QueryCtx, documentId: Id<"writingDocuments">, after: number) =>
@@ -95,9 +96,9 @@ export async function addEdit(
   const { change, length } = input;
   const inside = Number.isInteger(change.from) && Number.isInteger(change.to) && change.from >= 0 && change.from <= change.to && change.to <= live.length;
   if (!inside || live.length - (change.to - change.from) + change.insert.length !== length || change.insert.includes("\r")) {
-    throw new Error("This page is out of step with the server. Reload it. Your words are kept on this device.");
+    throw new ConvexError("This page is out of step with the server. Reload it. Your words are kept on this device.");
   }
-  if (length > MAX_BYTES) throw new Error(TOO_LONG);
+  if (length > MAX_BYTES) throw new ConvexError(TOO_LONG);
   const version = live.version + 1;
   const row = { version, saveId: input.saveId, savedByUserId: input.userId, savedAt: Date.now(), length };
   if (live.edits >= FOLD_EDITS || live.editChars + change.insert.length > FOLD_CHARS) {
@@ -116,7 +117,7 @@ export const partText = async (ctx: QueryCtx, documentId: Id<"writingDocuments">
 
 export async function revisionText(ctx: QueryCtx, revision: Revision): Promise<string> {
   const texts = await Promise.all(revision.parts.map((p) => partText(ctx, revision.documentId, p.hash)));
-  if (texts.some((t) => t === undefined)) throw new Error("Part of this revision is missing.");
+  if (texts.some((t) => t === undefined)) throw new ConvexError("Part of this revision is missing.");
   return texts.join("\n");
 }
 

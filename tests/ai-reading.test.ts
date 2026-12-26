@@ -244,11 +244,12 @@ describe("a reading", () => {
     respond = (r) => {
       const answer = good(r, [
         { subject: "Marrow", quote: "trims the wick by touch" }, { subject: "Marrow", detail: "wound", quote: "She lost a son at sea." }, { subject: "Captain Vale", detail: "fear", quote: "trims the wick by touch" },
+        { subject: "Marrow", detail: "secret", statement: "interpreted", quote: "trims the wick by touch" },
       ]);
       return chat({ scenes: [...answer.scenes, { id: "not-sent", summary: "", findings: [finding({ subject: "Marrow", quote: "trims" })] }] });
     };
     const row = await h.read();
-    expect(row).toMatchObject({ status: "done", found: 1, dropped: 3 });
+    expect(row).toMatchObject({ status: "done", found: 1, dropped: 4 });
     expect(row.context.some((id) => id.startsWith("rejected:character:tobin"))).toBe(true);
     const w = await h.look();
     expect(h.claimOf(w, "character:marrow#personality")).toMatchObject({ state: "pending", origin: "inferred", reader: "served-model" });

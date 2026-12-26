@@ -20,6 +20,6 @@
       "@domain/*": ["./convex/domain/*"]
     }
   },
-  "include": ["src", "convex", "tests", "vite.config.ts"],
+  "include": ["src", "convex", "tests", "evals", "vite.config.ts"],
   "exclude": ["convex/_generated"]
 }

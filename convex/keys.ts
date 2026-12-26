@@ -1,14 +1,14 @@
 "use node";
 import Anthropic from "@anthropic-ai/sdk";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { internal } from "./_generated/api";
+import { anthropic } from "./anthropic";
 import { action, internalAction } from "./_generated/server";
 import { addressOf, providerOf } from "./domain/inference/catalog";
 import type { Provider } from "./domain/inference/catalog";
 import { failureOf } from "./domain/inference/chat";
 import { currentVaultKey, open, ownerOf, seal, vaultKeys } from "./domain/inference/vault";
-import { anthropic } from "./readerAction";
 
 /**
  * Saves the caller's own key for one service. The key is checked with a free
@@ -21,16 +21,15 @@ export const save = action({
     // Proves who is asking before anything is sent anywhere.
     const userId = await ctx.runMutation(internal.aiAccount.keyOwner, {});
     const provider = providerOf(args.provider);
-    if (!provider) throw new Error("Choose a service from the list.");
+    if (!provider) throw new ConvexError("Choose a service from the list.");
     const vault = vaultKeys(process.env.KEY_VAULT_KEYS);
-    if (!currentVaultKey(vault)) throw new Error("This server is not set up to keep keys.");
+    if (!currentVaultKey(vault)) throw new ConvexError("This server is not set up to keep keys.");
     const key = args.key.trim();
-    if (!/^[\x21-\x7e]{16,400}$/.test(key)) throw new Error("That does not look like a key. Copy it again from the service.");
+    if (!/^[\x21-\x7e]{16,400}$/.test(key)) throw new ConvexError("That does not look like a key. Copy it again from the service.");
     const account = provider.account ? (args.account ?? "").trim().toLowerCase() : undefined;
-    // Also refuses a bad account id.
-    addressOf(provider, account);
+    if (provider.account && !provider.account.pattern.test(account ?? "")) throw new ConvexError(`Check the ${provider.account.label}.`);
     const state = await check(provider, key, account);
-    if (state === "refused") throw new Error(`${provider.name} did not accept that key. Nothing was saved.`);
+    if (state === "refused") throw new ConvexError(`${provider.name} did not accept that key. Nothing was saved.`);
     await ctx.runMutation(internal.aiAccount.storeKey, {
       userId, provider: provider.id, ...(account ? { account } : {}), ...(await seal(vault, ownerOf(userId, provider.id), key)), hint: key.slice(-4), state,
     });
@@ -64,7 +63,7 @@ export const reseal = internalAction({
   handler: async (ctx): Promise<{ changed: number; left: number }> => {
     const vault = vaultKeys(process.env.KEY_VAULT_KEYS);
     const current = currentVaultKey(vault);
-    if (!current) throw new Error("KEY_VAULT_KEYS is not set.");
+    if (!current) throw new ConvexError("KEY_VAULT_KEYS is not set.");
     let changed = 0;
     let left = 0;
     let cursor: string | null = null;

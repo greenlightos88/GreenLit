@@ -23,7 +23,7 @@ export function AiSettings() {
   return (
     <>
       <p className="dim">Optional. Writing, the outline, facts, and the pitch all work without it. A model can suggest things that fixed rules cannot see, such as what a person wants or hides. You use your own account with a service, or a model on this computer. GreenLit adds no charge.</p>
-      <div className="set-row"><span>Read with AI<small>{local ? "Using the model on this computer" : account.usable ? `Using ${service?.name ?? account.others.find((o) => o.id === account.provider)?.name}` : "Off"}</small></span>
+      <div className="set-row"><span>Read with AI<small>{local ? "On, with the model on this computer" : account.usable ? `On, with ${service?.name ?? "the model chosen below"}` : "Off"}</small></span>
         {local || account.provider ? <button type="button" className="g-button" onClick={() => void use(null)}>Turn off</button> : null}
       </div>
       {account.others.map((o) => (

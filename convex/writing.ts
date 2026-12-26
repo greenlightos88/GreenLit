@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
@@ -38,7 +38,7 @@ export const updateDocument = mutation({
   handler: async (ctx, args) => {
     const { document } = await openDocument(ctx, args.documentId);
     if (args.isMain) {
-      if (document.kind !== "screenplay") throw new Error("Only a screenplay can be the main script.");
+      if (document.kind !== "screenplay") throw new ConvexError("Only a screenplay can be the main script.");
       const siblings = await ctx.db.query("writingDocuments").withIndex("by_project", (q) => q.eq("projectId", document.projectId)).collect();
       for (const other of siblings) if (other.isMain) await ctx.db.patch(other._id, { isMain: false });
     }
@@ -227,9 +227,9 @@ export const restoreRevision = mutation({
   args: { documentId, number: v.number(), baseVersion: v.number() },
   handler: async (ctx, args) => {
     const { document, userId } = await openDocument(ctx, args.documentId);
-    if ((await liveOf(ctx, document._id)).version !== args.baseVersion) throw new Error("The script changed while you were looking. Check it and try again.");
+    if ((await liveOf(ctx, document._id)).version !== args.baseVersion) throw new ConvexError("The script changed while you were looking. Check it and try again.");
     const revision = await revisionOf(ctx, document._id, args.number);
-    if (!revision) throw new Error("Revision not found.");
+    if (!revision) throw new ConvexError("Revision not found.");
     const text = await revisionText(ctx, revision);
     const before = await makeRevision(ctx, document._id, { reason: "before-restore", userId });
     const version = await writeHead(ctx, document, { text, saveId: crypto.randomUUID(), userId });

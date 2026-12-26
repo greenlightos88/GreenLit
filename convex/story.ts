@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -126,14 +126,14 @@ export const decideClaims = mutation({
   },
   handler: async (ctx, args) => {
     const { document, userId } = await openDocument(ctx, args.documentId);
-    if (!args.items.length || args.items.length > 100) throw new Error("Decide between 1 and 100 at a time.");
+    if (!args.items.length || args.items.length > 100) throw new ConvexError("Decide between 1 and 100 at a time.");
     const { story, parts } = await loadStory(ctx, document);
     const fragments = new Map<string, Id<"fragments">>();
     const keys: (string | null)[] = [];
     for (const item of args.items) {
       const claim = story.claims.find((c) => c.key === item.claimKey);
       if (!claim || claim.signature !== item.signature) {
-        throw new Error("The script changed since you saw this. Look at it again before you decide.");
+        throw new ConvexError("The script changed since you saw this. Look at it again before you decide.");
       }
       keys.push(await decideOne(ctx, { document, userId, claim, parts, fragments, ...item, note: args.note }));
     }
@@ -153,7 +153,7 @@ async function decideOne(ctx: MutationCtx, input: {
   const earlier = (await Promise.all(keysOf(claim).map((key) => ctx.db.query("candidates")
     .withIndex("by_project_claim", (q) => q.eq("projectId", projectId).eq("claimKey", key)).collect()))).flat();
   if (earlier.some((c) => c.status === "approved" || c.status === "edited-approved")) {
-    throw new Error(`“${claim.title}” is already a story fact.`);
+    throw new ConvexError(`“${claim.title}” is already a story fact.`);
   }
 
   // The scene as it reads now is preserved as the source of the decision.
@@ -189,7 +189,7 @@ async function decideOne(ctx: MutationCtx, input: {
     };
     const draft = buildCanonicalObject({ candidateType: claim.type, proposedObject: claim.fields, origin: claim.origin, edits });
     const known = sameName(await liveFacts(ctx, projectId), draft.kind, claim.detailOf?.name ?? draft.name);
-    if (known && !claim.detailOf) throw new Error(`There is already a fact named “${known.name}”. Edit that one instead.`);
+    if (known && !claim.detailOf) throw new ConvexError(`There is already a fact named “${known.name}”. Edit that one instead.`);
     if (known) {
       const provenance = provenanceOf(known);
       const { name: _, ...detail } = { ...claim.fields, ...edits };
@@ -219,12 +219,12 @@ export const reopenClaim = mutation({
     const { userId } = await openProject(ctx, projectId);
     const rows = await ctx.db.query("candidates").withIndex("by_project_claim", (q) => q.eq("projectId", projectId).eq("claimKey", claimKey)).collect();
     const candidate = rows.find((c) => c.status !== "superseded");
-    if (!candidate) throw new Error("There is no decision to take back.");
+    if (!candidate) throw new ConvexError("There is no decision to take back.");
     const fact = (await liveFacts(ctx, projectId)).find((f) => provenanceOf(f).script?.some((b) => b.claimKey === claimKey));
     let next: Fact | undefined;
     if (fact) {
       if (provenanceOf(fact).script!.length > 1 || fact.version > 1) {
-        throw new Error(`“${fact.name}” has changed since then. Edit or retire the fact instead.`);
+        throw new ConvexError(`“${fact.name}” has changed since then. Edit or retire the fact instead.`);
       }
       next = await nextVersion(ctx, fact, { truthStatus: "archived-alternative" }, userId);
     }
@@ -242,7 +242,7 @@ const target = { projectId: v.id("projects"), objectKey: v.string(), expectedVer
 async function openFact(ctx: MutationCtx, args: { projectId: Id<"projects">; objectKey: string; expectedVersion: number }) {
   const { userId } = await openProject(ctx, args.projectId);
   const fact = await factByKey(ctx, args.projectId, args.objectKey);
-  if (fact.version !== args.expectedVersion) throw new Error("This fact changed since you opened it. Look at the new version first.");
+  if (fact.version !== args.expectedVersion) throw new ConvexError("This fact changed since you opened it. Look at the new version first.");
   return { fact, userId };
 }
 const factEvent = (ctx: MutationCtx, action: Event["action"], fact: Fact, userId: Id<"users">, extra: Partial<Event> = {}) => record(ctx, {
@@ -259,9 +259,9 @@ export const authorFact = mutation({
   handler: async (ctx, { projectId, kind, fields }) => {
     const { userId } = await openProject(ctx, projectId);
     const draft = buildCanonicalObject({ candidateType: kind satisfies CandidateType, proposedObject: cleanFields(fields), origin: "extracted" });
-    if (kind === "premise" ? !draft.data.text : !draft.data.name) throw new Error(kind === "premise" ? "Write the premise first." : "Give it a name.");
+    if (kind === "premise" ? !draft.data.text : !draft.data.name) throw new ConvexError(kind === "premise" ? "Write the premise first." : "Give it a name.");
     const known = sameName(await liveFacts(ctx, projectId), kind, draft.name);
-    if (known) throw new Error(`There is already a fact named “${known.name}”. Edit that one instead.`);
+    if (known) throw new ConvexError(`There is already a fact named “${known.name}”. Edit that one instead.`);
     const fact = await insertFact(ctx, {
       projectId, objectKey: `${kind}-${crypto.randomUUID()}`, kind, name: draft.name, origin: "user", userId, sourceObjectKeys: [],
       data: { ...draft.data, __provenance: { authored: true, isMeta: draft.isMeta } },
@@ -275,12 +275,12 @@ export const reviseFact = mutation({
   args: { ...target, fields: wording, note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { fact, userId } = await openFact(ctx, args);
-    if (fact.truthStatus !== "canonical") throw new Error("Restore this fact before you edit it.");
+    if (fact.truthStatus !== "canonical") throw new ConvexError("Restore this fact before you edit it.");
     const fields = cleanFields(args.fields);
     const name = typeof fields.name === "string" ? fields.name : fact.name;
-    if (!name) throw new Error("Give it a name.");
+    if (!name) throw new ConvexError("Give it a name.");
     const twin = sameName(await liveFacts(ctx, args.projectId), fact.kind, name);
-    if (twin && twin._id !== fact._id) throw new Error(`There is already a fact named “${twin.name}”.`);
+    if (twin && twin._id !== fact._id) throw new ConvexError(`There is already a fact named “${twin.name}”.`);
     const next = await nextVersion(ctx, fact, { name, origin: "user", data: { ...fact.data, ...fields } }, userId);
     await factEvent(ctx, "revise", next, userId, args.note ? { note: args.note.slice(0, 2_000) } : {});
     return next.version;
@@ -302,7 +302,7 @@ export const adoptScript = mutation({
       revisions.set(id, document.currentRevision);
     }
     const check = checkFact(row, (id) => claims.get(id), () => true);
-    if (check.status !== "differs" || check.signature !== args.signature) throw new Error("The script changed since you saw this. Look at it again.");
+    if (check.status !== "differs" || check.signature !== args.signature) throw new ConvexError("The script changed since you saw this. Look at it again.");
     const script = row.bases.map((basis): ScriptBasis => {
       const now = claims.get(basis.documentId)?.get(basis.claimKey);
       if (basis.reader !== "rules" || !now) return basis;
@@ -332,7 +332,7 @@ export const retireFact = mutation({
   args: { ...target, note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { fact, userId } = await openFact(ctx, args);
-    if (fact.truthStatus !== "canonical") throw new Error("This fact is already retired.");
+    if (fact.truthStatus !== "canonical") throw new ConvexError("This fact is already retired.");
     const next = await nextVersion(ctx, fact, { truthStatus: "archived-alternative" }, userId);
     await factEvent(ctx, "retire", next, userId, args.note ? { note: args.note.slice(0, 2_000) } : {});
   },
@@ -346,9 +346,9 @@ export const restoreFact = mutation({
     const fact = await factByKey(ctx, projectId, objectKey);
     const old = await ctx.db.query("projectObjectVersions")
       .withIndex("by_object", (q) => q.eq("projectId", projectId).eq("objectKey", objectKey).eq("version", version)).unique();
-    if (!old) throw new Error("That version was not found.");
+    if (!old) throw new ConvexError("That version was not found.");
     const twin = sameName(await liveFacts(ctx, projectId), old.kind, old.name);
-    if (twin && twin._id !== fact._id) throw new Error(`There is already a fact named “${twin.name}”.`);
+    if (twin && twin._id !== fact._id) throw new ConvexError(`There is already a fact named “${twin.name}”.`);
     const next = await nextVersion(ctx, fact, { name: old.name, data: old.data, origin: old.origin as Fact["origin"], truthStatus: "canonical" }, userId);
     await factEvent(ctx, "restore", next, userId);
   },
@@ -377,11 +377,11 @@ export const proposeChange = mutation({
   },
   handler: async (ctx, args) => {
     const { document, userId } = await openDocument(ctx, args.documentId);
-    if (args.before === args.after || args.before.length + args.after.length > 20_000) throw new Error("There is nothing to change here.");
+    if (args.before === args.after || args.before.length + args.after.length > 20_000) throw new ConvexError("There is nothing to change here.");
     const part = (await revisionOf(ctx, document._id, document.currentRevision))?.parts.find((p) => p.key === args.sceneKey);
     const text = part ? await partText(ctx, document._id, part.hash) : undefined;
     if (text === undefined || swapOnce(text, args.before, args.after) === undefined) {
-      throw new Error("That passage is not in the scene, or appears more than once. Edit it in the script.");
+      throw new ConvexError("That passage is not in the scene, or appears more than once. Edit it in the script.");
     }
     return ctx.db.insert("scriptChanges", {
       projectId: document.projectId, documentId: document._id, baseRevision: document.currentRevision, sceneKey: args.sceneKey, before: args.before, after: args.after,
@@ -395,26 +395,26 @@ export const decideChange = mutation({
   args: { changeId: v.id("scriptChanges"), action: v.union(v.literal("apply"), v.literal("dismiss"), v.literal("undo")), baseVersion: v.number() },
   handler: async (ctx, { changeId, action, baseVersion }) => {
     const change = await ctx.db.get(changeId);
-    if (!change) throw new Error("Change not found.");
+    if (!change) throw new ConvexError("Change not found.");
     const { document, userId } = await openDocument(ctx, change.documentId);
-    if (change.status !== (action === "undo" ? "applied" : "open")) throw new Error("This change was already settled.");
+    if (change.status !== (action === "undo" ? "applied" : "open")) throw new ConvexError("This change was already settled.");
     const now = Date.now();
     if (action === "dismiss") {
       await ctx.db.patch(changeId, { status: "dismissed", decidedAt: now });
       return { version: (await liveOf(ctx, document._id)).version };
     }
-    if ((await liveOf(ctx, document._id)).version !== baseVersion) throw new Error("The script changed while you were looking. Check it and try again.");
+    if ((await liveOf(ctx, document._id)).version !== baseVersion) throw new ConvexError("The script changed while you were looking. Check it and try again.");
     const [from, to] = action === "apply" ? [change.before, change.after] : [change.after, change.before];
     const number = await makeRevision(ctx, document._id, { reason: "before-change", userId });
     const before = (await revisionOf(ctx, document._id, number))!;
     const texts = await Promise.all(before.parts.map((p) => partText(ctx, document._id, p.hash)));
     const at = before.parts.findIndex((p) => p.key === change.sceneKey);
     const swapped = at < 0 ? undefined : swapOnce(texts[at]!, from, to);
-    if (swapped === undefined) throw new Error("That passage has changed since, so nothing was touched. Edit it in the script.");
+    if (swapped === undefined) throw new ConvexError("That passage has changed since, so nothing was touched. Edit it in the script.");
     const head = await textOf(ctx, document._id);
     const text = texts.with(at, swapped).join("\n");
     // The scenes must be the whole script, or this would drop words.
-    if (texts.join("\n") !== head) throw new Error("The script could not be matched to its scenes. Nothing was touched.");
+    if (texts.join("\n") !== head) throw new ConvexError("The script could not be matched to its scenes. Nothing was touched.");
     const version = await writeHead(ctx, document, { text, saveId: crypto.randomUUID(), userId });
     const revision = await makeRevision(ctx, document._id, { reason: action === "apply" ? "change" : "change-undone", userId, label: change.reason.slice(0, 120) });
     await ctx.db.patch(changeId, { status: action === "apply" ? "applied" : "undone", decidedAt: now, appliedRevision: revision });

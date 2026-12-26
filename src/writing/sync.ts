@@ -6,6 +6,7 @@
  * changed the same lines, saving stops until the writer chooses, and the wording
  * they did not choose is kept as a revision. Nothing is ever overwritten.
  */
+import { ConvexError } from "convex/values";
 import { merge3, spliceBetween } from "@domain/writing/text";
 import type { Splice } from "@domain/writing/text";
 
@@ -268,8 +269,9 @@ export class DocumentSync {
   }
 }
 
-/** Convex wraps server errors; the last line is what we wrote for people. */
+/** What we wrote for people. A production server passes it on only as `ConvexError` data and hides the rest. */
 export function message(error: unknown): string {
+  if (error instanceof ConvexError && typeof error.data === "string") return error.data;
   const text = error instanceof Error ? error.message : String(error);
   if (/\bForbidden\b/.test(text)) return "It belongs to someone else, or it no longer exists.";
   return text.match(/Uncaught Error: (.+)/)?.[1] ?? (text.includes("Server Error") ? "Something went wrong on the server. Try again." : text.split("\n")[0]!);

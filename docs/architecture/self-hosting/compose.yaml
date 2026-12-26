@@ -1,0 +1,42 @@
+# A draft for running GreenLit on one machine. Not released, not yet tried end to end.
+# See ../SELF-HOSTING-PLAN.md. Every port listens on this machine only: put a
+# reverse proxy with HTTPS in front before anyone else uses it.
+name: greenlit
+services:
+  data:
+    image: ghcr.io/get-convex/convex-backend:${CONVEX_VERSION:?Choose a released version}
+    ports: ["127.0.0.1:3210:3210", "127.0.0.1:3211:3211"]
+    volumes: ["data:/convex/data"]
+    environment:
+      INSTANCE_NAME: greenlit
+      INSTANCE_SECRET: ${INSTANCE_SECRET:?Make one with openssl rand -hex 32}
+      CONVEX_CLOUD_ORIGIN: ${DATA_ORIGIN:?The public address of the data server}
+      CONVEX_SITE_ORIGIN: ${SITE_ORIGIN:?The public address for HTTP actions}
+      REDACT_LOGS_TO_CLIENT: "true"
+      DISABLE_BEACON: "true"
+    healthcheck:
+      test: curl -f http://localhost:3210/version
+      interval: 5s
+      start_period: 10s
+    restart: unless-stopped
+
+  app:
+    # The built pages, made with VITE_CONVEX_URL set to DATA_ORIGIN.
+    image: caddy:2-alpine
+    command: caddy file-server --root /srv --listen :8080
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["../../../dist:/srv:ro"]
+    depends_on: { data: { condition: service_healthy } }
+    restart: unless-stopped
+
+  # Optional: `docker compose --profile model up`. Reached only by the data server.
+  model:
+    profiles: [model]
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    volumes: ["models:/root/.ollama"]
+    environment: { OLLAMA_CONTEXT_LENGTH: "16384" }
+    restart: unless-stopped
+
+volumes:
+  data:
+  models:
