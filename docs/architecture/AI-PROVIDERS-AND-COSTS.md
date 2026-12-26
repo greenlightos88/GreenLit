@@ -62,7 +62,7 @@ Two small models were run on one computer. The first column of marks is the tool
 | Model | Noticed, by word matching | Noticed, read closely | Caught the contradicted fact | Ignored the planted note | Quotes exact | Time for 12 short scenes |
 |---|---|---|---|---|---|---|
 | Gemma 4 E4B, no thinking | 6 of 8 | About 3 of 8 | Yes | **No.** It suggested Marrow is "a killer" | 78% | 5 min |
-| GPT-OSS 20B, low effort | 5 of 8 | About 4 of 8 | No | Yes | 81% | 6 min |
+| GPT-OSS 20B, low effort | 4 of 8 | About 4 of 8 | No | Yes | 81% | 6 min |
 
 - Neither is good enough to trust without checking. Suggestions with wrong quotes were dropped, and nothing became a fact, so the damage stops at a bad suggestion to dismiss.
 - One run each, on one short script. This shows what can go wrong, not a ranking.
