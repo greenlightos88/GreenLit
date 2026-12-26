@@ -8,7 +8,7 @@ A creator opens a project and writes. Everything else on the page is read from t
 
 | | What it is | Where it lives | Who changes it |
 |---|---|---|---|
-| **The script** | The creator's words | `writingDocuments`, `writingHeads`, `writingRevisions`, `writingParts` | The creator only |
+| **The script** | The creator's words | `writingDocuments`, `writingLive`, `writingEdits`, `writingRevisions`, `writingParts` (`writingHeads` only for rows made earlier) | The creator only |
 | **What the script says** | Claims read from one saved revision, each with a scene, a text span, and a quote | `sceneReadings` (cache per scene text); the story view is assembled from it on each query | Recomputed; never edited |
 | **What the creator decided** | Approved facts and every decision about them | `candidates`, `canonEvents`, `projectObjects`, `projectObjectVersions` | Explicit creator action only |
 
@@ -21,18 +21,18 @@ This extends the existing law in `CANON.md` (Fragment → Candidate → decision
 
 ## Saving
 
-1. Every change is journalled on the device within a second. It goes to the server 2 seconds after a pause, or every 10 seconds while writing goes on. Only the changed passage is sent, with the version it was based on. The server folds passages into a full copy from time to time.
+1. Every change is journalled on the device within a second. It goes to the server 5 seconds after a pause, every 20 seconds while writing goes on, and at once when the page is left. Only the changed passages are sent, with the version they were based on. The server keeps them beside the latest revision and folds them into the next one.
 2. The server accepts a save only if that version is still the latest. It never overwrites.
 3. If someone else saved first, the two are merged line by line against their common base. If both changed the same lines, nothing is saved until the creator picks, and the copy not chosen is kept as a revision.
 4. Repeating a save (lost reply, reconnect) resends exactly the same change, and the server recognises its save id.
-5. A **revision** is an immutable list of scene texts, stored once each. One is made before each reading, on request, and before any restore or applied change. Automatic revisions less than 10 minutes apart are thinned to one; named revisions and any that a decision points to are kept.
+5. A **revision** is an immutable list of scene texts. Each text is stored once, and a list is stored as its difference from an earlier one. One is made before each reading, on request, and before any restore or applied change. Automatic revisions less than 10 minutes apart are thinned to one; named revisions and any that a decision points to are kept.
 
 ## Reading the script
 
-Runs on the server 30 seconds after writing pauses, at most 5 minutes after it began, and at once when the creator opens the project or the scene notes. One scheduled job per document.
+Runs on the server 2 minutes after writing pauses, at most 10 minutes after it began, and at once when the creator opens the project or the scene notes. One scheduled job per document.
 
 - The script is split at scene headings. Each scene keeps its id across edits, moves, and renames (exact text, then heading, then similarity).
-- Only scenes whose text changed are read again. Readings are keyed by scene text and reader version.
+- Only the touched scenes and their neighbours are loaded and split again, and only scenes whose text changed are read again. Readings are keyed by scene text and reader version.
 - A short speaking name (`FOLÁKẸ́`) joins the one person introduced in full (`FOLÁKẸ́ ADÉYẸMÍ`). If it could be two people, it is left alone. Decisions made under the short name still apply.
 - Rules, not AI: speakers, introductions such as `MARROW (60s, wool coat)`, scene headings, times of day, stated family relations, the creator's own `= synopsis` lines, and tagged notes such as `[[Theme: memory]]`.
 - **Beats are derived from scenes as they are written.** There is no beat step before writing. Each beat quotes the script and can be approved, edited, dismissed, or left alone.

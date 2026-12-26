@@ -76,18 +76,38 @@ EVAL_API_KEY=… bun evals/read-scenes.ts --service anthropic --model claude-hai
 
 ## Costs
 
-From `bun evals/costs.ts`. Traffic and characters per token are measured. Tokens written per scene are measured on short scenes and rounded up. How people write is assumed: light is 2 hours a month and 40 scenes read by AI, typical is 20 hours and 250, heavy is 60 hours, 900, and 120 read closely. Each writer has 5 viewers who open the project 4 times a month.
+From `bun evals/costs.ts`. Traffic comes from `bun evals/traffic.ts`, which replays an hour of real edits into a 165,000-character script on a local Convex server and reads Convex's own usage figures. Tokens written per scene are measured on short scenes and rounded up.
 
-Saving used to rewrite the whole script. Fixing that cut one writing hour from about 1,600 MB of database traffic to about 6 MB. Before, one writer used up Convex's free month in about 37 minutes.
+**Assumed, so change them once real use is known:** light is 2 hours a month and 40 scenes read by AI, typical is 20 hours and 250, heavy is 60 hours, 900, and 120 read closely. Story notes are open for a quarter of writing time. Each writer has 5 viewers who open the project 4 times a month (sharing is not built). Storage counts twice, because Convex prices each index as another copy of the table.
+
+### Why the first estimate was 11 writers, and what changed
+
+The first estimate used about 6 MB of database traffic for an hour of writing. Replaying a whole hour showed that was too low: 8.5 MB, or 20.8 MB with story notes open. By that measure the code held about 5 writers, not 11. Four things caused most of it, and all four are fixed:
+
+| What was wasteful | Now |
+|---|---|
+| After each pause every scene was read again to find the one that changed | Only the touched scenes and their neighbours are read |
+| Each revision stored its whole list of scenes | It stores what changed since the one before |
+| The current text was stored twice, in the script and in its latest revision | Once, in the revision |
+| Saves every 2 to 10 seconds, readings every 30 seconds to 5 minutes | Saves 5 seconds after a pause (20 at most), readings 2 minutes after (10 at most). The copy on the device is still made within a second |
+
+| One hour of writing | Before | Now |
+|---|---|---|
+| Database traffic | 8.5 MB | 1.7 MB |
+| Database traffic with story notes open | 20.8 MB | 3.7 MB |
+| Saves sent | 191 | 111 |
+
+This work deleted and rewrote no saved history, and older rows still open. The rule for thinning automatic revisions made less than 10 minutes apart is unchanged. A test types at random and checks that every kept revision comes back exactly. The cost of the slower pace: another device sees new words up to 20 seconds later, and suggestions appear a few minutes after writing instead of within one.
 
 ### What fits in Convex's free plan (1 GB of database traffic and 1,000,000 calls a month, for the whole team)
 
-| Everyone is | Traffic each | Calls each | Writers that fit | Runs out first |
-| --- | --- | --- | --- | --- |
-| light | 14 MB | 2,037 | 69 | traffic |
-| typical | 132 MB | 20,254 | 7 | traffic |
-| heavy | 416 MB | 60,972 | 2 | traffic |
-| a mix (60% light, 30% typical, 10% heavy) | 90 MB | 13,396 | 11 | traffic |
+| Everyone is | Traffic each | Calls each | Writers that fit | Fitted before | Months until 0.5 GB of storage is full |
+| --- | --- | --- | --- | --- | --- |
+| light | 6 MB | 609 | 178 | 38 | 15 |
+| typical | 51 MB | 6,025 | 19 | 3 | 18 |
+| heavy | 162 MB | 18,189 | 6 | 1 | 19 |
+| a mix (60% light, 30% typical, 10% heavy) | 35 MB | 3,992 | 28 | 5 | 18 |
+| the mix, with AI off | 29 MB | 3,907 | 34 | 6 | 15 |
 
 ### What a writer would pay their own service each month
 
@@ -104,10 +124,10 @@ Saving used to rewrite the whole script. Fixing that cut one writing hour from a
 
 | Writers | All light | All typical | All heavy | A mix | The mix, if GreenLit also paid for AI (Haiku 5.5, closer readings on Sonnet 5.6) |
 | --- | --- | --- | --- | --- | --- |
-| 100 | $0.23 | $5.11 | $25.00 | $2.67 | $16.45 |
-| 1,000 | $6.97 | $42.51 | $207 | $34.13 | $172 |
-| 10,000 | $55.64 | $844 | $3,057 | $570 | $1,947 |
-| 1,000,000 | $31,742 | $114,271 | $335,564 | $86,883 | $224,598 |
+| 100 | $0 | $1.23 | $11.76 | $0.75 | $14.52 |
+| 1,000 | $1.89 | $25.73 | $83.11 | $25.00 | $163 |
+| 10,000 | $30.58 | $416 | $1,779 | $278 | $1,656 |
+| 1,000,000 | $26,825 | $72,499 | $208,770 | $58,722 | $196,437 |
 
 ### The free daily amount on Cloudflare (10,000 neurons, of which 80% is used), if a server offered it
 
@@ -126,12 +146,24 @@ Saving used to rewrite the whole script. Fixing that cut one writing hour from a
 
 ### What this means
 
-- **A beta that costs nothing holds about 11 regular writers,** or about 69 light ones, on Convex's free plan. That allowance is shared by everything in the same Convex team.
-- **At the cap, saving to the server stops until the next month.** Words stay on the writer's device and the app says so, but they are not on other devices. Watch the usage page and stop inviting people at 70%.
-- **Past the cap** a typical writer costs about 7 cents a month on Convex's pay-as-you-go plan. Moving to it is a choice someone has to make: nothing upgrades itself.
+- **A beta that costs nothing holds about 28 writers of mixed habits,** 19 typical ones, or 178 light ones. This is a model, not a promise: plan for 20.
+- **That is the whole team's allowance.** Every project in the same Convex team shares it. How much is already used can only be seen on the team's usage page, which has not been checked. Take what is used off the 1 GB first: if half is gone, 14 writers fit.
+- **Storage is the slower limit.** The free 0.5 GB would fill after about 15 to 19 months at those numbers, because history is kept.
+- **At a cap, saving to the server can fail until the next month.** Words stay on the writer's device and the app says so, but they are not on other devices. Stop inviting people at 70%.
+- **Past the cap** a typical writer costs about 3 cents a month on Convex's pay-as-you-go plan. Moving to it is a choice someone has to make: nothing upgrades itself.
 - **Sign-in** (Clerk) is free to 50,000 monthly users. **Pages** can be served free by Cloudflare Pages.
 - **A rented graphics card makes no sense here.** One costs more each month than the same work on a hosted small model, even when it is busy a quarter of the time, and it costs the same when nobody writes. It would pay off only with steady use far beyond this, or for a studio that needs its scripts on its own machines.
 - **A personal computer is for its owner's own scripts,** not a service for others. It uses power, reads slowly, and would put a home network on the internet.
+
+### Going further without paying
+
+| Way | What it gives | What it costs instead |
+|---|---|---|
+| Stay on the free plan | About 28 writers | Watching the usage page |
+| Convex's own server on a computer you own ([plan](./SELF-HOSTING-PLAN.md)) | No monthly allowance. Limited by the computer | Power, updates, and backups are yours. Fine for a private group on Tailscale. Opening it to the public would expose a home network |
+| Oracle's Always Free server | 2 processors and 12 GB of memory | The allowance was cut in August 2026, idle servers can be taken back, and people report losing access. Not safe for the only copy of a script |
+
+Making more Convex teams to add up free allowances would be getting around the limit, so it is not an option.
 
 ### If GreenLit charges later
 
@@ -139,7 +171,7 @@ A proposal, not built. AI cost is small enough to include once there is income.
 
 | Plan | Price | What it includes | Highest cost to GreenLit |
 |---|---|---|---|
-| Free | $0 | Three projects, all writing and review, own key or local model | Usually under $0.10 a month, about $0.25 for a heavy writer |
+| Free | $0 | Three projects, all writing and review, own key or local model | Usually under $0.05 a month, up to about $0.20 for a heavy writer |
 | Writer | $9 a month | Any number of projects, 1,000 scenes read and 120 read closely each month, then own key | About $1.50, plus card fees |
 | Production | $25 a month per person | Shared projects and larger allowances. Needs roles and sharing, which do not exist yet | Depends on the allowance chosen |
 
@@ -152,12 +184,7 @@ Checked 2026-12-25. Neither is built.
 - **Claude: no.** Anthropic does not let other apps offer Claude sign-in or send requests through someone's Free, Pro, or Max plan.
 - **ChatGPT: only with OpenAI's approval.** *Sign in with ChatGPT* lets approved commercial apps use a person's plan, inside limits that person sets. It is open to selected partners, with a waiting list. A separate route covers open-source and locally hosted apps. A closed-source GreenLit on the web is neither.
 
-**MCP: yes, and it reaches the same goal.** GreenLit would offer an MCP server, and the writer would add it to the Claude or ChatGPT app they already pay for. The model then runs in their app, under their plan, and nobody pays for an API.
-
-- Claude allows custom connectors on every plan, one on Free. ChatGPT's help page lists Business, Enterprise, and Edu. Its developer pages have listed Plus and Pro too, so that needs a test.
-- Both connect from their own servers, so GreenLit must be on the public internet with a proper sign-in for apps (OAuth). The private preview cannot be used for this.
-- The tools should only read scenes and facts and *suggest*. Suggestions go through the same exact-quote check and wait for review. There should be no tool that approves a fact or edits the script.
-- The writer allows each project separately and can end access at any time. Their own app's privacy settings then apply to what it reads, and on a personal plan those may allow training. GreenLit must say so first.
+**MCP: yes, and it reaches the same goal.** The writer connects GreenLit to the Claude or ChatGPT app they already pay for. The model runs there, under their plan, and nobody pays for an API. It can read what the writer allows and leave suggestions, which wait for approval inside GreenLit. Full design and the choices to make: [MCP-PROPOSAL.md](./MCP-PROPOSAL.md).
 
 ## The free daily amount, if it is ever turned on
 

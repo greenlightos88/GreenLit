@@ -33,7 +33,10 @@ Both would fail CI if re-run on their current lockfile, because of security advi
 The script-first workspace, on `bong/script-first-workspace`. Not pushed or merged. Design: [SCRIPT-FIRST-WORKSPACE.md](../architecture/SCRIPT-FIRST-WORKSPACE.md).
 
 - **Works:** writing screenplays and Markdown with saves that survive reloads, lost connections, and two devices; review of what the script says; versioned facts with a decision record; script changes only by approval; a pitch from approved facts; settings kept with the account; optional AI reading with the writer's own key or a model on their own computer, with a monthly limit. Services, limits, and costs: [AI-PROVIDERS-AND-COSTS.md](../architecture/AI-PROVIDERS-AND-COSTS.md).
-- **Checked:** typecheck, lint, build, dependency audit, and 273 tests (182 before this work); the whole journey in a browser on a local Convex; WCAG A and AA by automated check on the writer, project, and settings screens, including the AI settings and reading dialog.
+- **Checked:** typecheck, lint, build, dependency audit, and 280 tests (182 before this work); the whole journey in a browser on a local Convex; WCAG A and AA by automated check on the writer, project, and settings screens, including the AI settings and reading dialog.
+- **Lighter on the database:** an hour of writing takes about a fifth of the traffic it did, and no history was removed. Measurements and what fits in the free plan: [AI-PROVIDERS-AND-COSTS.md](../architecture/AI-PROVIDERS-AND-COSTS.md#costs).
+- **Sample to look at:** a private copy with a made-up AI service, an invented script, no real keys, and no way out to the internet. The earlier private preview is unchanged.
+- **Proposed, not built:** connecting GreenLit to a writer's own Claude or ChatGPT app. [MCP-PROPOSAL.md](../architecture/MCP-PROPOSAL.md).
 - **Not checked:** a real Clerk sign-in, a real AI key or any paid model (two small local models were tried, and neither read well enough to trust), an iPhone, and opening an export in Final Draft.
 
 ## Current milestone

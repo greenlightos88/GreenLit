@@ -58,7 +58,7 @@ The writer, project, and settings screens pass an automated WCAG A and AA check.
 
 ## Operations
 
-- **The free Convex plan holds about 11 regular writers.** Past its monthly limit, saving to the server stops until the next month. Words stay on the writer's device.
+- **The free Convex plan holds about 28 writers of mixed habits, or 19 who write 20 hours a month.** All projects in the Convex team share it, and what is already used has not been checked. Past a limit, saving to the server can fail until the next month. Words stay on the writer's device.
 - No host is defined for the frontend, and there is no error monitoring, backup, or restore procedure.
 - No automated test signs in and uses the app in a browser.
 - CI cannot detect that `convex/_generated` is out of date; regenerate it with `bunx convex dev`.

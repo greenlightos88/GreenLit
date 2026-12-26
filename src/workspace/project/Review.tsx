@@ -181,12 +181,13 @@ export function Review() {
   const later = claims.filter((c) => c.state === "deferred");
   const dismissed = claims.filter((c) => c.state === "rejected");
   const count = pending.length + disagree.length;
+  const readers = [...new Set(claims.map((c) => c.reader))].filter((r) => r !== "rules").sort();
   return (
     <section id="review" aria-labelledby="h-review">
       <div className="head">
         <div>
           <h2 id="h-review">{count ? `${count} to review` : "Nothing to review"}</h2>
-          <p>{main ? `Read from revision ${main.revision} of ${main.title}, by fixed rules. Nothing is a fact until you approve it.` : "Suggestions appear here as you write."}</p>
+          <p>{main ? `Read from revision ${main.revision} of ${main.title}, by ${["fixed rules", ...readers].join(" and ")}. Nothing is a fact until you approve it.` : "Suggestions appear here as you write."}</p>
         </div>
         {main ? <button type="button" className="g-button small" onClick={() => setReading(true)}><Icon name="assistant" />Read with AI</button> : null}
       </div>
