@@ -76,6 +76,7 @@ function Writer({ projectId, documentId }: { projectId: Id<"projects">; document
     void navigate({ to: "/p/$projectId/write/$documentId", params: { projectId, documentId: id } });
   });
   const typing = useEffectEvent(() => { if (usePreferences.getState().values.hideWhileTyping) root.current?.setAttribute("data-quiet", "true"); });
+  const pageCount = useEffectEvent(() => (status?.survey?.pages ? { pages: status.survey.pages } : {}));
   const options = useEffectEvent(() => ({ spellcheck: prefs.spellcheck, numbers: prefs.numbers, typewriter: prefs.typewriter, smartQuotes: prefs.smartQuotes }));
   useEffect(() => {
     if (!kind || !paper.current) return;
@@ -86,7 +87,7 @@ function Writer({ projectId, documentId }: { projectId: Id<"projects">; document
     });
     const link: DocumentSync = new DocumentSync({
       load: () => convex.query(api.writing.loadDraft, { documentId }),
-      save: (input) => convex.mutation(api.writing.saveDraft, { documentId, ...input }),
+      save: (input) => convex.mutation(api.writing.saveDraft, { documentId, ...input, ...pageCount() }),
       keepCopy: (text, label) => convex.mutation(api.writing.keepCopy, { documentId, text, label }),
     }, browserJournal(documentId, release), (text, opening) => {
       page.setText(text, opening);

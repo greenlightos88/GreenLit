@@ -22,8 +22,8 @@ const documentId = v.id("writingDocuments");
  * reading waits while typing goes on. Opening a view of the story reads at once
  * (`readNow`), so these only decide how often the whole script is gone through.
  */
-const PAUSE_MS = 30_000;
-const LONGEST_WAIT_MS = 300_000;
+const PAUSE_MS = 2 * 60_000;
+const LONGEST_WAIT_MS = 10 * 60_000;
 
 export const createDocument = mutation({
   args: { projectId: v.id("projects"), title: v.string(), kind, text: v.optional(v.string()) },
@@ -80,8 +80,8 @@ export const loadDraft = query({
   args: { documentId },
   handler: async (ctx, args) => {
     await openDocument(ctx, args.documentId);
-    const { version, savedAt } = await liveOf(ctx, args.documentId);
-    return { text: await textOf(ctx, args.documentId), version, savedAt };
+    const live = await liveOf(ctx, args.documentId);
+    return { text: await textOf(ctx, live), version: live.version, savedAt: live.savedAt };
   },
 });
 
@@ -99,28 +99,35 @@ export const firstPage = query({
 export const saveDraft = mutation({
   args: {
     documentId, baseVersion: v.number(), saveId: v.string(),
-    change: v.object({ from: v.number(), to: v.number(), insert: v.string() }),
-    // The length after the change, which catches a caller whose text is not what it thinks.
+    // Applied in order, each to the result of the one before.
+    changes: v.array(v.object({ from: v.number(), to: v.number(), insert: v.string() })),
+    // The length after them, which catches a caller whose text is not what it thinks.
     length: v.number(),
+    // How many pages the editor counts. Shown in lists; nothing depends on it.
+    pages: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const { document, userId } = await openDocument(ctx, args.documentId);
     const live = await liveOf(ctx, document._id);
     // The same save again: its reply was lost.
     if (live.saveId === args.saveId) return { ok: true as const, version: live.version };
-    if (live.version !== args.baseVersion) return { ok: false as const, version: live.version, text: await textOf(ctx, document._id) };
-    const version = await addEdit(ctx, live, { change: args.change, length: args.length, saveId: args.saveId, userId });
-    await scheduleReading(ctx, await liveOf(ctx, document._id));
+    if (live.version !== args.baseVersion) return { ok: false as const, version: live.version, text: await textOf(ctx, live) };
+    const readingDueAt = await scheduleReading(ctx, live);
+    const pages = args.pages !== undefined && args.pages >= 1 && args.pages <= 9_999 ? Math.round(args.pages) : undefined;
+    const version = await addEdit(ctx, live, {
+      changes: args.changes, length: args.length, saveId: args.saveId, userId, also: { readingDueAt, ...(pages ? { pages } : {}) },
+    });
     return { ok: true as const, version };
   },
 });
 
-async function scheduleReading(ctx: MutationCtx, live: Live) {
+/** Returns when the script will have been read at the latest. */
+async function scheduleReading(ctx: MutationCtx, live: Live): Promise<number> {
   const now = Date.now();
   // A reading long overdue means its job failed, so another is started.
-  if (live.readingDueAt !== undefined && live.readingDueAt > now - 60_000) return;
-  await setLive(ctx, live, { readingDueAt: now + LONGEST_WAIT_MS });
+  if (live.readingDueAt !== undefined && live.readingDueAt > now - 60_000) return live.readingDueAt;
   await ctx.scheduler.runAfter(PAUSE_MS, internal.writing.readDocument, { documentId: live.documentId });
+  return now + LONGEST_WAIT_MS;
 }
 
 export const readDocument = internalMutation({

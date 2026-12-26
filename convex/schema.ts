@@ -584,11 +584,16 @@ export default defineSchema({
     editChars: v.number(),
     // The version the last reading saw. A later version is not in a revision yet.
     readVersion: v.number(),
+    // The revision that holds the text the edits start from. Missing when it is in writingHeads.
+    base: v.optional(v.number()),
+    // Pages, as the editor last counted them.
+    pages: v.optional(v.number()),
     // Set while a reading of the script is due.
     readingDueAt: v.optional(v.number()),
   }).index("by_document", ["documentId"]),
 
-  // The text at one version. The edits with a higher version are applied on top.
+  // The text at one version, for when no revision holds it: an older document,
+  // or a script that could not be read. Not used while writingLive has a base.
   writingHeads: defineTable({
     documentId: v.id("writingDocuments"),
     text: v.string(),
@@ -598,7 +603,7 @@ export default defineSchema({
     savedAt: v.optional(v.number()),
   }).index("by_document", ["documentId"]),
 
-  // One save: what was replaced, not the whole script. Removed once folded into writingHeads.
+  // What one save replaced, not the whole script. A save with several changes has a row for each. Removed once a revision or writingHeads holds it.
   writingEdits: defineTable({
     documentId: v.id("writingDocuments"),
     version: v.number(),
@@ -635,6 +640,8 @@ export default defineSchema({
     readerVersion: v.optional(v.string()),
     byUserId: v.id("users"),
     createdAt: v.number(),
+    // When the revision kept before this one was made, so thinning need not read it.
+    previousAt: v.optional(v.number()),
   }).index("by_document", ["documentId", "number"]),
 
   // Scene text, stored once per document however many revisions share it.
@@ -650,6 +657,7 @@ export default defineSchema({
     hash: v.string(),
     reader: v.union(v.literal("rules"), v.literal("ai")),
     version: v.string(),
+    // From rules, packed text (domain/writing/packed.ts). An object in older rows and from a model.
     reading: v.any(),
     runId: v.optional(v.id("aiRuns")),
     // A closer reading by a stronger model.

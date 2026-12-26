@@ -184,3 +184,23 @@ export function textChanges(before: string, after: string): { from: number; to: 
     return { from: starts[h.aFrom]! - 1, to: before.length, insert: lines.length ? `\n${insert}` : "" };
   });
 }
+
+/** Past this many characters, one stretch from the first change to the last is worth splitting up. */
+const LONG_STRETCH = 400;
+const MOST_CHANGES = 60;
+/**
+ * What to send for a save. Each change applies to the result of the one before.
+ * Two far-apart edits become two small changes, not everything between them.
+ */
+export function changesBetween(before: string, after: string): Splice[] {
+  const whole = spliceBetween(before, after);
+  if (Math.max(whole.to - whole.from, whole.insert.length) < LONG_STRETCH) return [whole];
+  const was = before.slice(whole.from, whole.to);
+  // From the last to the first, so that no change moves the place of another.
+  const small = textChanges(was, whole.insert).reverse().map(({ from, to, insert }) => {
+    const inner = spliceBetween(was.slice(from, to), insert);
+    return { from: whole.from + from + inner.from, to: whole.from + from + inner.to, insert: inner.insert };
+  });
+  const size = small.reduce((n, c) => n + c.insert.length, 0);
+  return small.length > 0 && small.length <= MOST_CHANGES && (size < whole.insert.length || !whole.insert) ? small : [whole];
+}

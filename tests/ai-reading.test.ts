@@ -4,6 +4,7 @@ import type { Doc } from "../convex/_generated/dataModel";
 import { PROVIDERS, addressOf, nextDay } from "../convex/domain/inference/catalog";
 import { askChat, failureOf, localAddress, retryAfter } from "../convex/domain/inference/chat";
 import { open, seal, vaultKeys } from "../convex/domain/inference/vault";
+import { spliceBetween } from "../convex/domain/writing/text";
 import { answerJsonSchema } from "../convex/domain/writing/extraction";
 import { SCRIPT, project, setup } from "./setup/workspace";
 
@@ -77,7 +78,8 @@ const turn = () => new Promise<void>((done) => { const { port1, port2 } = new Me
 async function ready(provider = "openai", options: { subject?: string; t?: ReturnType<typeof setup> } = {}) {
   const t = options.t ?? setup();
   // In steps, so that an answer can arrive before the timer that gives up on it.
-  const settle = async (seconds = 240) => {
+  // Long enough for a pause, the reading after it, and an automatic request.
+  const settle = async (seconds = 420) => {
     for (let at = 0; at < seconds; at += 5) {
       jest.advanceTimersByTime(5_000);
       for (let i = 0; i < 12; i++) await turn();
@@ -274,7 +276,13 @@ describe("a reading", () => {
 
   test("an answer about text that changed meanwhile is not shown, and scenes that changed first are not sent", async () => {
     const h = await ready();
-    respond = async (r) => { await h.write(SCRIPT.replace("trims the wick", "lights the lamp")); return chat(good(r)); };
+    // The writer changes a scene and opens the project while the model is still answering.
+    respond = async (r) => {
+      const next = SCRIPT.replace("trims the wick", "lights the lamp");
+      await h.as.mutation(api.writing.saveDraft, { documentId: h.documentId, baseVersion: 1, changes: [spliceBetween(SCRIPT, next)], length: next.length, saveId: "meanwhile" });
+      await h.as.mutation(api.writing.readNow, { projectId: h.projectId });
+      return chat(good(r));
+    };
     await h.read();
     await h.settle(30);
     expect((await h.run()).status).toBe("done");
@@ -282,7 +290,7 @@ describe("a reading", () => {
     await h.ask();
     // The scenes are replaced before the request has left.
     const { version, text } = await h.as.query(api.writing.loadDraft, { documentId: h.documentId });
-    await h.as.mutation(api.writing.saveDraft, { documentId: h.documentId, baseVersion: version, change: { from: 0, to: text.length, insert: "INT. ELSEWHERE - DAY\n" }, length: 21, saveId: "new" });
+    await h.as.mutation(api.writing.saveDraft, { documentId: h.documentId, baseVersion: version, changes: [{ from: 0, to: text.length, insert: "INT. ELSEWHERE - DAY\n" }], length: 21, saveId: "new" });
     await h.as.mutation(api.writing.readNow, { projectId: h.projectId });
     await h.settle();
     expect(await h.run()).toMatchObject({ status: "stale", sentChars: 0 });

@@ -14,12 +14,12 @@ class Server {
   private lastId = "";
   transport: Transport = {
     load: async () => ({ ...this.head }),
-    save: async ({ baseVersion, change, length, saveId }) => {
+    save: async ({ baseVersion, changes, length, saveId }) => {
       if (this.down) throw new Error("Uncaught Error: Down");
-      this.sent.push(change.insert);
+      this.sent.push(...changes.map((c) => c.insert));
       if (saveId !== this.lastId) {
         if (baseVersion !== this.head.version) return { ok: false, ...this.head };
-        const text = applySplice(this.head.text, change);
+        const text = changes.reduce(applySplice, this.head.text);
         expect(text).toHaveLength(length);
         this.head = { text, version: this.head.version + 1 };
         this.lastId = saveId;
@@ -128,7 +128,7 @@ describe("DocumentSync", () => {
     const a = await open(server);
     server.loseReply = true;
     a.type("two", "tw");
-    jest.advanceTimersByTime(2_000);
+    jest.advanceTimersByTime(5_000);
     for (let k = 0; k < 10; k++) await Promise.resolve();
     expect([a.sync.state.phase, server.head.version]).toEqual(["failed", 2]);
     a.type("tw", "twenty");

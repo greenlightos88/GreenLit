@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { applySplice, spliceBetween } from "../convex/domain/writing/text";
+import { survey } from "../convex/domain/writing/lines";
+import { packReading, unpackReading } from "../convex/domain/writing/packed";
+import { readScene } from "../convex/domain/writing/reading";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { SCRIPT, project, setup } from "./setup/workspace";
@@ -25,7 +28,7 @@ describe("writing first", () => {
   test("a save on an old version is refused with the newer text, and nothing is lost", async () => {
     const p = await project(setup());
     const save = (baseVersion: number, text: string, saveId: string) =>
-      p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion, change: spliceBetween(SCRIPT, text), length: text.length, saveId });
+      p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion, changes: [spliceBetween(SCRIPT, text)], length: text.length, saveId });
     expect(await save(1, "laptop", "a")).toEqual({ ok: true, version: 2 });
     expect(await save(1, "phone", "b")).toEqual({ ok: false, version: 2, text: "laptop" });
     // The first save again, as when its reply was lost.
@@ -44,7 +47,7 @@ describe("writing first", () => {
       const from = n(text.length);
       const change = { from, to: Math.min(text.length, from + n(6)), insert: i === 150 ? "A long paste. ".repeat(4_000) : `w${i} ` };
       text = applySplice(text, change);
-      const saved = await p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion: version, change, length: text.length, saveId: `s${i}` });
+      const saved = await p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion: version, changes: [change], length: text.length, saveId: `s${i}` });
       expect(saved).toEqual({ ok: true, version: ++version });
     }
     expect((await p.as.query(api.writing.loadDraft, { documentId: p.documentId })).text).toBe(text);
@@ -66,7 +69,7 @@ describe("writing first", () => {
       [{ from: 0, to: 0, insert: "x" }, SCRIPT.length], [{ from: 5, to: 2, insert: "" }, SCRIPT.length], [{ from: -1, to: 0, insert: "" }, SCRIPT.length - 1],
       [{ from: 0, to: SCRIPT.length + 1, insert: "" }, 0], [{ from: 0, to: 0, insert: "a\r" }, SCRIPT.length + 2],
     ] as const) {
-      await expect(p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion: 1, change, length, saveId: "bad" })).rejects.toThrow("out of step");
+      await expect(p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion: 1, changes: [change], length, saveId: "bad" })).rejects.toThrow("out of step");
     }
     expect(await p.as.query(api.writing.loadDraft, { documentId: p.documentId })).toMatchObject({ text: SCRIPT, version: 1 });
   });
@@ -77,11 +80,75 @@ describe("writing first", () => {
     await t.run(async (ctx) => {
       const user = (await ctx.db.query("users").first())!;
       await ctx.db.delete((await ctx.db.query("writingLive").first())!._id);
-      await ctx.db.patch((await ctx.db.query("writingHeads").first())!._id, { version: 7, saveId: "old", savedByUserId: user._id, savedAt: 1 });
+      await ctx.db.insert("writingHeads", { documentId: p.documentId, text: SCRIPT, version: 7, saveId: "old", savedByUserId: user._id, savedAt: 1 });
     });
     expect(await p.as.query(api.writing.loadDraft, { documentId: p.documentId })).toMatchObject({ text: SCRIPT, version: 7 });
     expect(await p.write(SCRIPT.replace("Come back!", "Wait."))).toEqual({ ok: true, version: 8 });
     expect((await p.look()).main!.revision).toBe(2);
+  });
+
+  test("whatever is typed, moved, or cut, the script and every kept revision stay exact", async () => {
+    let seed = 5;
+    const rnd = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    const t = setup();
+    const p = await project(t);
+    const { documentId, projectId } = p;
+    const bits = ["\n\nINT. HALL - DAY\n\n", "MARROW\nNo.\n", "/*", "*/", "\n", " wind", "\n\nEXT. ROAD - NIGHT\n\nShe walks.\n", "[[Theme: loss]]"];
+    let [text, version] = [SCRIPT, 1];
+    const kept = new Map<number, string>();
+    for (let i = 0; i < 260; i++) {
+      const from = rnd(text.length + 1);
+      const change = { from, to: rnd(4) ? from : Math.min(text.length, from + rnd(80)), insert: bits[rnd(bits.length)]! };
+      text = applySplice(text, change);
+      const reply = await p.as.mutation(api.writing.saveDraft, { documentId, baseVersion: version, changes: [change], length: text.length, saveId: `r${i}`, pages: 3 });
+      version = reply.version;
+      // A stretch with no reading at all makes the saves fold themselves away.
+      if (i > 130 || rnd(6)) continue;
+      if (rnd(3)) await p.as.mutation(api.writing.readNow, { projectId });
+      else kept.set(await p.as.mutation(api.writing.nameRevision, { documentId, label: `Kept ${i}` }), text);
+    }
+    expect((await p.as.query(api.writing.loadDraft, { documentId })).text).toBe(text);
+    kept.set(await p.as.mutation(api.writing.nameRevision, { documentId, label: "Last" }), text);
+    expect(kept.size).toBeGreaterThan(5);
+    for (const [number, was] of kept) {
+      const revision = (await p.as.query(api.writing.getRevision, { documentId, number }))!;
+      expect(revision.text).toBe(was);
+    }
+    for (const r of await p.as.query(api.writing.listRevisions, { documentId })) {
+      expect(r.words).toBe(survey((await p.as.query(api.writing.getRevision, { documentId, number: r.number }))!.text.split("\n")).words);
+    }
+    expect(await t.run((ctx) => ctx.db.query("writingEdits").collect())).toEqual([]);
+  });
+
+  test("an hour of typing without a break still leaves a revision about every ten minutes", async () => {
+    const t = setup();
+    const { as, documentId } = await project(t);
+    let [text, version] = [SCRIPT, 1];
+    for (let i = 0; i < 180; i++) {
+      const insert = `word ${i}\n`;
+      const change = { from: text.length, to: text.length, insert };
+      text += insert;
+      ({ version } = await as.mutation(api.writing.saveDraft, { documentId, baseVersion: version, changes: [change], length: text.length, saveId: `h${i}` }));
+      jest.advanceTimersByTime(20_000);
+      await t.finishInProgressScheduledFunctions();
+    }
+    const list = await as.query(api.writing.listRevisions, { documentId });
+    expect(list.length).toBeGreaterThanOrEqual(6);
+    list.slice(1).forEach((r, i) => expect(list[i]!.createdAt - r.createdAt).toBeLessThan(13 * 60_000));
+    expect((await as.query(api.writing.loadDraft, { documentId })).text).toBe(text);
+  });
+
+  test("readings stored before they were packed are still understood", async () => {
+    const t = setup();
+    const p = await project(t);
+    const packed = await p.look();
+    await t.run(async (ctx) => {
+      for (const r of await ctx.db.query("sceneReadings").collect()) await ctx.db.patch(r._id, { reading: unpackReading(r.reading as string) });
+    });
+    expect(await p.look()).toEqual(packed);
+    const reading = readScene(`= A quarrel.\n${SCRIPT}\n[[Theme: loss]]`, "screenplay");
+    expect(unpackReading(packReading(reading))).toEqual(reading);
+    expect(packReading(reading).length).toBeLessThan(JSON.stringify(reading).length * 0.7);
   });
 
   test("restoring a revision keeps the text it replaces", async () => {
@@ -294,7 +361,7 @@ describe("ownership", () => {
       loadDraft: () => x.query(api.writing.loadDraft, { documentId }),
       firstPage: () => x.query(api.writing.firstPage, { documentId }),
       setMarking: () => x.mutation(api.writing.setMarking, { documentId, on: true }),
-      saveDraft: () => x.mutation(api.writing.saveDraft, { documentId, baseVersion: 1, change: { from: 0, to: 0, insert: "x" }, length: 1, saveId: "x" }),
+      saveDraft: () => x.mutation(api.writing.saveDraft, { documentId, baseVersion: 1, changes: [{ from: 0, to: 0, insert: "x" }], length: 1, saveId: "x" }),
       readNow: () => x.mutation(api.writing.readNow, { projectId }),
       listRevisions: () => x.query(api.writing.listRevisions, { documentId }),
       getRevision: () => x.query(api.writing.getRevision, { documentId, number: 1 }),

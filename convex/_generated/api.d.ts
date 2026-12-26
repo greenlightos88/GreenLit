@@ -40,6 +40,8 @@ import type * as domain_screenplay_validate from "../domain/screenplay/validate.
 import type * as domain_writing_extraction from "../domain/writing/extraction.js";
 import type * as domain_writing_lines from "../domain/writing/lines.js";
 import type * as domain_writing_memory from "../domain/writing/memory.js";
+import type * as domain_writing_packed from "../domain/writing/packed.js";
+import type * as domain_writing_patchParts from "../domain/writing/patchParts.js";
 import type * as domain_writing_reading from "../domain/writing/reading.js";
 import type * as domain_writing_review from "../domain/writing/review.js";
 import type * as domain_writing_scenes from "../domain/writing/scenes.js";
@@ -103,6 +105,8 @@ declare const fullApi: ApiFromModules<{
   "domain/writing/extraction": typeof domain_writing_extraction;
   "domain/writing/lines": typeof domain_writing_lines;
   "domain/writing/memory": typeof domain_writing_memory;
+  "domain/writing/packed": typeof domain_writing_packed;
+  "domain/writing/patchParts": typeof domain_writing_patchParts;
   "domain/writing/reading": typeof domain_writing_reading;
   "domain/writing/review": typeof domain_writing_review;
   "domain/writing/scenes": typeof domain_writing_scenes;

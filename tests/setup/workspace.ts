@@ -47,7 +47,7 @@ export async function project(t: ReturnType<typeof setup>, text = SCRIPT, subjec
   const write = async (next: string) => {
     const { version, text } = await as.query(api.writing.loadDraft, { documentId: ids.documentId });
     const saved = await as.mutation(api.writing.saveDraft, {
-      documentId: ids.documentId, baseVersion: version, change: spliceBetween(text, next), length: next.length, saveId: `w${++saves}`,
+      documentId: ids.documentId, baseVersion: version, changes: [spliceBetween(text, next)], length: next.length, saveId: `w${++saves}`,
     });
     await settle();
     return saved;

@@ -411,7 +411,7 @@ export const decideChange = mutation({
     const at = before.parts.findIndex((p) => p.key === change.sceneKey);
     const swapped = at < 0 ? undefined : swapOnce(texts[at]!, from, to);
     if (swapped === undefined) throw new ConvexError("That passage has changed since, so nothing was touched. Edit it in the script.");
-    const head = await textOf(ctx, document._id);
+    const head = await textOf(ctx, await liveOf(ctx, document._id));
     const text = texts.with(at, swapped).join("\n");
     // The scenes must be the whole script, or this would drop words.
     if (texts.join("\n") !== head) throw new ConvexError("The script could not be matched to its scenes. Nothing was touched.");

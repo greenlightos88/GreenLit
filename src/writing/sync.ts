@@ -2,17 +2,18 @@
  * Keeps one open document in step with the server.
  *
  * Every change is written to this device within a second. What changed is sent
- * a little later, with the version it was based on. If someone else saved in between, the two are merged. If both
+ * a few seconds later, and at once when the page is left, with the version it
+ * was based on. If someone else saved in between, the two are merged. If both
  * changed the same lines, saving stops until the writer chooses, and the wording
  * they did not choose is kept as a revision. Nothing is ever overwritten.
  */
 import { ConvexError } from "convex/values";
-import { merge3, spliceBetween } from "@domain/writing/text";
+import { changesBetween, merge3 } from "@domain/writing/text";
 import type { Splice } from "@domain/writing/text";
 
 export interface ServerDraft { text: string; version: number }
 /** Only what changed since `baseVersion`, and the length it should come to. */
-export interface SaveInput { baseVersion: number; change: Splice; length: number; saveId: string }
+export interface SaveInput { baseVersion: number; changes: Splice[]; length: number; saveId: string }
 export interface Transport {
   load(): Promise<ServerDraft>;
   save(input: SaveInput): Promise<{ ok: true; version: number } | { ok: false; version: number; text: string }>;
@@ -41,8 +42,8 @@ export interface SyncState {
 }
 
 const COPY_WITHIN_MS = 1_000;
-const SAVE_AFTER_MS = 2_000;
-const SAVE_WITHIN_MS = 10_000;
+const SAVE_AFTER_MS = 5_000;
+const SAVE_WITHIN_MS = 20_000;
 const RETRY_MS = 5_000;
 const OFFLINE_OPEN_MS = 3_000;
 
@@ -166,7 +167,7 @@ export class DocumentSync {
     if (this.sending || this.newer) return;
     this.pending ??= {
       text: this.text,
-      input: { baseVersion: this.base.version, change: spliceBetween(this.base.text, this.text), length: this.text.length, saveId: crypto.randomUUID() },
+      input: { baseVersion: this.base.version, changes: changesBetween(this.base.text, this.text), length: this.text.length, saveId: crypto.randomUUID() },
     };
     const { text, input } = this.pending;
     this.sending = true;

@@ -3,9 +3,12 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { assertProjectAccess } from "./identity";
-import { classify, numberScenes, survey } from "./domain/writing/lines";
+import { numberScenes, survey } from "./domain/writing/lines";
 import { READER_VERSION, readScene } from "./domain/writing/reading";
 import type { SceneReading } from "./domain/writing/reading";
+import { packReading, unpackReading } from "./domain/writing/packed";
+import { patchParts } from "./domain/writing/patchParts";
+import type { Patched, PatchedPart } from "./domain/writing/patchParts";
 import { keepIdentities, splitParts } from "./domain/writing/scenes";
 import type { KeyedPart } from "./domain/writing/scenes";
 import { assembleStory } from "./domain/writing/story";
@@ -69,44 +72,66 @@ export async function liveOf(ctx: QueryCtx, documentId: Id<"writingDocuments">):
     length: head.text.length, edits: 0, editChars: 0, readVersion: 0,
   };
 }
-export async function setLive(ctx: MutationCtx, live: Awaited<ReturnType<typeof liveOf>>, change: Partial<Live>) {
+export type OpenLive = Awaited<ReturnType<typeof liveOf>>;
+export async function setLive(ctx: MutationCtx, live: OpenLive, change: Partial<Live>) {
   const { _id, ...row } = live;
   if (_id) await ctx.db.patch(_id, change);
   else await ctx.db.insert("writingLive", { ...row, ...change });
 }
 
-/** The text as it is now. This reads the whole script, so a save avoids it. */
-export async function textOf(ctx: QueryCtx, documentId: Id<"writingDocuments">): Promise<string> {
-  const head = await headOf(ctx, documentId);
-  return (await editsOf(ctx, documentId, head.version)).reduce(applySplice, head.text);
+/**
+ * The text as it is now: the last revision, or `writingHeads` when no revision
+ * holds it yet, with the edits since. This reads the whole script, so neither a
+ * save nor an ordinary reading of the script calls it.
+ */
+export async function textOf(ctx: QueryCtx, live: OpenLive): Promise<string> {
+  const { documentId } = live;
+  if (live.base === undefined) {
+    const head = await headOf(ctx, documentId);
+    return (await editsOf(ctx, documentId, head.version)).reduce(applySplice, head.text);
+  }
+  const revision = await revisionOf(ctx, documentId, live.base);
+  if (!revision) throw new ConvexError("Document text not found.");
+  return (await editsOf(ctx, documentId, 0)).reduce(applySplice, await revisionText(ctx, revision));
 }
-
-/** Stores `text` as the whole script at `version` and drops the edits it already contains. */
-async function fold(ctx: MutationCtx, documentId: Id<"writingDocuments">, text: string, version: number) {
-  const head = await headOf(ctx, documentId);
-  await ctx.db.patch(head._id, { text: checkText(text), version });
+async function dropEdits(ctx: MutationCtx, documentId: Id<"writingDocuments">) {
   for (const edit of await editsOf(ctx, documentId, 0)) await ctx.db.delete(edit._id);
 }
 
-/** Adds one edit on top of the current version. The caller has checked that version. */
+/** Stores `text` as the whole script at `version`, for text that no revision holds. The caller clears `live.base`. */
+async function fold(ctx: MutationCtx, documentId: Id<"writingDocuments">, text: string, version: number) {
+  const head = await ctx.db.query("writingHeads").withIndex("by_document", (q) => q.eq("documentId", documentId)).unique();
+  if (head) await ctx.db.patch(head._id, { text: checkText(text), version });
+  else await ctx.db.insert("writingHeads", { documentId, text: checkText(text), version });
+  await dropEdits(ctx, documentId);
+}
+
+/** Adds one save on top of the current version. The caller has checked that version. */
 export async function addEdit(
-  ctx: MutationCtx, live: Awaited<ReturnType<typeof liveOf>>,
-  input: { change: Splice; length: number; saveId: string; userId: Id<"users"> },
+  ctx: MutationCtx, live: OpenLive,
+  input: { changes: readonly Splice[]; length: number; saveId: string; userId: Id<"users">; also?: Partial<Live> },
 ): Promise<number> {
-  const { change, length } = input;
-  const inside = Number.isInteger(change.from) && Number.isInteger(change.to) && change.from >= 0 && change.from <= change.to && change.to <= live.length;
-  if (!inside || live.length - (change.to - change.from) + change.insert.length !== length || change.insert.includes("\r")) {
+  const { changes, length } = input;
+  let size = live.length;
+  const inside = changes.length > 0 && changes.length <= 100 && changes.every(({ from, to, insert }) => {
+    const fits = Number.isInteger(from) && Number.isInteger(to) && from >= 0 && from <= to && to <= size && !insert.includes("\r");
+    size += insert.length - (to - from);
+    return fits;
+  });
+  if (!inside || size !== length) {
     throw new ConvexError("This page is out of step with the server. Reload it. Your words are kept on this device.");
   }
   if (length > MAX_BYTES) throw new ConvexError(TOO_LONG);
   const version = live.version + 1;
-  const row = { version, saveId: input.saveId, savedByUserId: input.userId, savedAt: Date.now(), length };
-  if (live.edits >= FOLD_EDITS || live.editChars + change.insert.length > FOLD_CHARS) {
-    await fold(ctx, live.documentId, applySplice(await textOf(ctx, live.documentId), change), version);
-    await setLive(ctx, live, { ...row, edits: 0, editChars: 0 });
+  const row = { version, saveId: input.saveId, savedByUserId: input.userId, savedAt: Date.now(), length, ...input.also };
+  const added = changes.reduce((n, c) => n + c.insert.length, 0);
+  if (live.edits + changes.length > FOLD_EDITS || live.editChars + added > FOLD_CHARS) {
+    await fold(ctx, live.documentId, changes.reduce(applySplice, await textOf(ctx, live)), version);
+    await setLive(ctx, live, { ...row, base: undefined, edits: 0, editChars: 0 });
   } else {
-    await ctx.db.insert("writingEdits", { documentId: live.documentId, version, ...change });
-    await setLive(ctx, live, { ...row, edits: live.edits + 1, editChars: live.editChars + change.insert.length });
+    // Rows of one version are read back in the order they were added.
+    for (const { from, to, insert } of changes) await ctx.db.insert("writingEdits", { documentId: live.documentId, version, from, to, insert });
+    await setLive(ctx, live, { ...row, edits: live.edits + changes.length, editChars: live.editChars + added });
   }
   return version;
 }
@@ -133,12 +158,11 @@ export async function createDocumentRow(
     isMain: input.kind === "screenplay" && !siblings.some((d) => d.isMain && !d.deletedAt),
     currentRevision: 0, lastRevision: 0, nextScene: 1, words: 0, pages: 1, createdAt: now, updatedAt: now,
   });
-  await ctx.db.insert("writingHeads", { documentId, text, version: 1 });
   await ctx.db.insert("writingLive", {
     documentId, version: 1, saveId: "created", savedByUserId: input.userId, savedAt: now, length: text.length, edits: 0, editChars: 0, readVersion: 0,
   });
   await ctx.db.patch(input.projectId, { updatedAt: now });
-  await makeRevision(ctx, documentId, { reason: "auto", userId: input.userId });
+  await makeRevision(ctx, documentId, { reason: "auto", userId: input.userId, first: text });
   return documentId;
 }
 
@@ -148,7 +172,7 @@ export async function writeHead(ctx: MutationCtx, document: Document, input: { t
   const version = live.version + 1;
   const text = checkText(input.text);
   await fold(ctx, document._id, text, version);
-  await setLive(ctx, live, { version, saveId: input.saveId, savedByUserId: input.userId, savedAt: Date.now(), length: text.length, edits: 0, editChars: 0 });
+  await setLive(ctx, live, { version, saveId: input.saveId, savedByUserId: input.userId, savedAt: Date.now(), length: text.length, base: undefined, edits: 0, editChars: 0, pages: undefined });
   return version;
 }
 
@@ -159,74 +183,110 @@ export async function writeHead(ctx: MutationCtx, document: Document, input: { t
 export async function makeRevision(
   ctx: MutationCtx,
   documentId: Id<"writingDocuments">,
-  options: { reason: Reason; userId: Id<"users">; label?: string; text?: string },
+  /** `text` is a copy's own wording. `first` is the text of a document that is being made. */
+  options: { reason: Reason; userId: Id<"users">; label?: string; text?: string; first?: string },
 ): Promise<number> {
   const document = (await ctx.db.get(documentId))!;
   const { reason } = options;
   const isCopy = reason === "copy";
-  const text = options.text ?? (await textOf(ctx, documentId));
-  if (!isCopy) {
-    const live = await liveOf(ctx, documentId);
-    if (live.readVersion !== live.version || live.readingDueAt !== undefined) await setLive(ctx, live, { readVersion: live.version, readingDueAt: undefined });
-  }
+  const live = await liveOf(ctx, documentId);
   const previous = document.currentRevision ? await revisionOf(ctx, documentId, document.currentRevision) : null;
-  const found = splitParts(text, document.kind);
+  const patched = isCopy || !previous ? undefined : await patchedSince(ctx, document, live, previous);
+  let text: string | undefined;
+  let found: PatchedPart[];
+  if (patched) found = patched.parts;
+  else {
+    text = options.text ?? options.first ?? (await textOf(ctx, live));
+    found = splitParts(text, document.kind).map((p) => ({ ...p, size: p.text.length }));
+  }
+  /** The new revision holds the text, so the edits since the last one are part of it now. */
+  const settle = async (number: number) => {
+    if (isCopy) return;
+    if (live.edits) await dropEdits(ctx, documentId);
+    if (live.readVersion !== live.version || live.readingDueAt !== undefined || live.base !== number || live.edits) {
+      await setLive(ctx, live, { readVersion: live.version, readingDueAt: undefined, base: number, edits: 0, editChars: 0 });
+    }
+  };
   const same = previous?.parts.length === found.length && previous.parts.every((p, i) => p.hash === found[i]!.hash);
   if (same && !isCopy && reason !== "named") {
     // A decision, restore, or applied change still needs this exact revision to stay.
     if (reason !== "auto" && !previous.pinned) await ctx.db.patch(previous._id, { pinned: true });
+    await settle(previous.number);
     return previous.number;
   }
 
   // Old text is only needed for scenes that are not identical in the new one.
   const hashes = new Set(found.map((p) => p.hash));
-  const before: KeyedPart[] = await Promise.all((previous?.parts ?? []).map(async (p) => ({
-    ...p, text: hashes.has(p.hash) ? "" : (await partText(ctx, documentId, p.hash)) ?? "",
+  const before: KeyedPart[] = await Promise.all((previous?.parts ?? []).map(async (p, i) => ({
+    ...p, text: hashes.has(p.hash) ? "" : patched?.before.get(i) ?? (await partText(ctx, documentId, p.hash)) ?? "",
   })));
   let next = document.nextScene;
-  const parts = keepIdentities(before, found, () => `s${next++}`);
+  const parts = keepIdentities(before, found.map((p) => ({ ...p, text: p.text ?? "" })), () => `s${next++}`);
 
   const known = new Set(previous?.parts.map((p) => p.hash));
   const added: string[] = [];
-  for (const part of new Map(parts.map((p) => [p.hash, p])).values()) {
-    if (known.has(part.hash) || (await partText(ctx, documentId, part.hash)) !== undefined) continue;
-    await ctx.db.insert("writingParts", { documentId, hash: part.hash, text: part.text });
-    added.push(part.hash);
-  }
   // Scenes the last revision already had were read then, unless the rules are newer now.
   const sameRules = previous?.readerVersion === READER_VERSION;
   for (const part of new Map(parts.map((p) => [p.hash, p])).values()) {
+    if (!known.has(part.hash) && (await partText(ctx, documentId, part.hash)) === undefined) {
+      await ctx.db.insert("writingParts", { documentId, hash: part.hash, text: part.text });
+      added.push(part.hash);
+    }
     if (!sameRules || !known.has(part.hash)) await ensureReading(ctx, document, part.hash, part.text);
   }
 
   const number = document.lastRevision + 1;
-  const lines = text.split("\n");
-  const info = document.kind === "screenplay" ? survey(lines, classify(lines)) : undefined;
-  const words = info?.words ?? text.match(/\S+/g)?.length ?? 0;
-  if (previous && !isCopy) added.push(...(await thin(ctx, previous, document, hashes)));
+  const isScript = document.kind === "screenplay";
+  const measure = (of: string) => (isScript ? survey(of.split("\n")) : { words: of.match(/\S+/g)?.length ?? 0, pages: 1 });
+  const { words, pages } = text !== undefined ? measure(text) : {
+    words: patched!.regions.reduce((n, r) => n + measure(r.now).words - measure(r.was).words, previous!.words),
+    // Page breaks depend on the whole script. The editor has counted them already.
+    pages: isScript ? live.pages ?? document.pages : 1,
+  };
+  const now = Date.now();
+  let previousAt = previous?.createdAt;
+  if (previous && !isCopy) {
+    const thinned = await thin(ctx, previous, document, hashes);
+    if (thinned) {
+      added.push(...thinned.added);
+      previousAt = thinned.previousAt;
+    }
+  }
   await ctx.db.insert("writingRevisions", {
     documentId, number, reason, ...(options.label ? { label: options.label.trim().slice(0, 120) } : {}),
     pinned: reason !== "auto",
-    parts: parts.map(({ key, hash, heading, number: own, text }) => ({ key, hash, heading, size: text.length, ...(own ? { number: own } : {}) })),
-    added, words, readerVersion: READER_VERSION, byUserId: options.userId, createdAt: Date.now(),
+    parts: parts.map(({ key, hash, heading, number: own }, i) => ({ key, hash, heading, size: found[i]!.size, ...(own ? { number: own } : {}) })),
+    added, words, readerVersion: READER_VERSION, byUserId: options.userId, createdAt: now, ...(previousAt && !isCopy ? { previousAt } : {}),
   });
   await ctx.db.patch(documentId, {
     lastRevision: number, nextScene: next, readingError: undefined,
-    ...(isCopy ? {} : { currentRevision: number, words, pages: info?.pages ?? 1, updatedAt: Date.now() }),
+    ...(isCopy ? {} : { currentRevision: number, words, pages, updatedAt: now }),
   });
+  await settle(number);
   return number;
+}
+
+/** What changed since the last revision, from the edits alone. Undefined when the whole text is needed. */
+async function patchedSince(ctx: QueryCtx, document: Document, live: OpenLive, previous: Revision): Promise<Patched | undefined> {
+  // A revision from before sizes were kept, or read by older rules, is gone through in full once.
+  if (live.base !== previous.number || previous.readerVersion !== READER_VERSION || previous.parts.length > 1_000) return undefined;
+  const parts = previous.parts.flatMap((p) => (p.size === undefined ? [] : [{ ...p, size: p.size }]));
+  if (parts.length !== previous.parts.length) return undefined;
+  const patched = await patchParts(parts, await editsOf(ctx, document._id, 0), document.kind, (i) => partText(ctx, document._id, parts[i]!.hash));
+  const length = patched?.parts.reduce((n, p) => n + p.size + 1, -1);
+  return length === live.length ? patched : undefined;
 }
 
 /**
  * Removes the automatic revision being replaced when it is recent and nothing
  * refers to it. Only the newest revision can go, so the scene texts it added are
- * used by nothing else. Returns the added texts that live on in the new one.
+ * used by nothing else. Returns the added texts that live on in the new one, and when the one before it was made.
  */
-async function thin(ctx: MutationCtx, previous: Revision, document: Document, hashes: ReadonlySet<string>): Promise<string[]> {
-  if (previous.pinned || previous.number !== document.lastRevision || previous.number === 1) return [];
-  const earlier = await ctx.db.query("writingRevisions")
-    .withIndex("by_document", (q) => q.eq("documentId", document._id).lt("number", previous.number)).order("desc").first();
-  if (!earlier || Date.now() - earlier.createdAt > THIN_AFTER_MS) return [];
+async function thin(ctx: MutationCtx, previous: Revision, document: Document, hashes: ReadonlySet<string>): Promise<{ added: string[]; previousAt: number } | undefined> {
+  if (previous.pinned || previous.number !== document.lastRevision || previous.number === 1) return undefined;
+  const previousAt = previous.previousAt ?? (await ctx.db.query("writingRevisions")
+    .withIndex("by_document", (q) => q.eq("documentId", document._id).lt("number", previous.number)).order("desc").first())?.createdAt;
+  if (previousAt === undefined || Date.now() - previousAt > THIN_AFTER_MS) return undefined;
   await ctx.db.delete(previous._id);
   for (const hash of previous.added) {
     if (hashes.has(hash)) continue;
@@ -234,7 +294,7 @@ async function thin(ctx: MutationCtx, previous: Revision, document: Document, ha
     if (part) await ctx.db.delete(part._id);
     for (const reading of await readingsOf(ctx, document._id, hash)) await ctx.db.delete(reading._id);
   }
-  return previous.added.filter((hash) => hashes.has(hash));
+  return { added: previous.added.filter((hash) => hashes.has(hash)), previousAt };
 }
 
 const readingsOf = (ctx: QueryCtx, documentId: Id<"writingDocuments">, hash: string) =>
@@ -245,7 +305,7 @@ async function ensureReading(ctx: MutationCtx, document: Document, hash: string,
   if (known?.version === READER_VERSION) return;
   if (known) await ctx.db.delete(known._id);
   await ctx.db.insert("sceneReadings", {
-    documentId: document._id, hash, reader: "rules", version: READER_VERSION, reading: readScene(text, document.kind), createdAt: Date.now(),
+    documentId: document._id, hash, reader: "rules", version: READER_VERSION, reading: packReading(readScene(text, document.kind)), createdAt: Date.now(),
   });
 }
 
@@ -257,13 +317,13 @@ export async function loadStory(ctx: QueryCtx, document: Document): Promise<{ st
   const parts = await Promise.all(revision.parts.map(async (part) => {
     const rows = await readingsOf(ctx, document._id, part.hash);
     // A reading made by an older version of the rules is made again on the spot, so an update cannot show old results.
-    const rules = rows.find((r) => r.reader === "rules" && r.version === READER_VERSION)?.reading as SceneReading | undefined;
+    const rules = rows.find((r) => r.reader === "rules" && r.version === READER_VERSION)?.reading as SceneReading | string | undefined;
     const answered = rows.find((r) => r.reader === "ai" && r.version === AI_READER_VERSION);
     const ai = answered?.reading as AiReading | undefined;
     if (answered) aiRead.set(part.key, answered.deep ? "deep" : "quick");
     return {
       key: part.key, heading: part.heading, ...(part.number ? { number: part.number } : {}),
-      reading: rules ?? readScene((await partText(ctx, document._id, part.hash)) ?? "", document.kind),
+      reading: rules !== undefined ? unpackReading(rules) : readScene((await partText(ctx, document._id, part.hash)) ?? "", document.kind),
       // The same scene text can sit under another scene id, so the finding follows the scene that shows it.
       ...(ai ? { ai: { ...ai, claims: ai.claims.map((c) => ({ ...c, evidence: c.evidence.map((e) => ({ ...e, sceneKey: part.key })) })) } } : {}),
     };
