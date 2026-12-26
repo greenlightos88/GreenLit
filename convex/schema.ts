@@ -629,10 +629,18 @@ export default defineSchema({
     ),
     label: v.optional(v.string()),
     pinned: v.boolean(),
-    parts: v.array(v.object({
+    // Its scenes, in one of three forms (domain/writing/partList.ts): the full
+    // list as text, what differs from the full list of revision `from`, or, in
+    // older rows, an array. A revision that others refer to is never removed.
+    list: v.optional(v.string()),
+    from: v.optional(v.number()),
+    change: v.optional(v.string()),
+    parts: v.optional(v.array(v.object({
       key: v.string(), hash: v.string(), heading: v.string(), number: v.optional(v.string()),
       size: v.optional(v.number()),
-    })),
+    }))),
+    // How many parts have a heading, so the list of versions need not read them.
+    scenes: v.optional(v.number()),
     // Scene texts that first appeared in this revision.
     added: v.array(v.string()),
     words: v.number(),

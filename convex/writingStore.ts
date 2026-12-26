@@ -6,6 +6,8 @@ import { assertProjectAccess } from "./identity";
 import { numberScenes, survey } from "./domain/writing/lines";
 import { READER_VERSION, readScene } from "./domain/writing/reading";
 import type { SceneReading } from "./domain/writing/reading";
+import { applyListChange, listChange, packList, unpackList } from "./domain/writing/partList";
+import type { ListedPart } from "./domain/writing/partList";
 import { packReading, unpackReading } from "./domain/writing/packed";
 import { patchParts } from "./domain/writing/patchParts";
 import type { Patched, PatchedPart } from "./domain/writing/patchParts";
@@ -18,7 +20,9 @@ import type { AiReading, Story } from "./domain/writing/story";
 import { AI_READER_VERSION } from "./domain/writing/extraction";
 
 export type Document = Doc<"writingDocuments">;
-export type Revision = Doc<"writingRevisions">;
+type RevisionRow = Doc<"writingRevisions">;
+/** A revision with its scenes read out. */
+export type Revision = Omit<RevisionRow, "parts"> & { parts: ListedPart[] };
 type Reason = Revision["reason"];
 
 /** Convex stores at most 1 MiB in a row. */
@@ -135,8 +139,18 @@ export async function addEdit(
   }
   return version;
 }
-export const revisionOf = (ctx: QueryCtx, documentId: Id<"writingDocuments">, number: number) =>
+const revisionRow = (ctx: QueryCtx, documentId: Id<"writingDocuments">, number: number) =>
   ctx.db.query("writingRevisions").withIndex("by_document", (q) => q.eq("documentId", documentId).eq("number", number)).unique();
+/** The scenes of a row that has the full list. */
+const fullList = (row: RevisionRow | null): ListedPart[] | undefined => row?.parts ?? (row?.list === undefined ? undefined : unpackList(row.list));
+export async function revisionOf(ctx: QueryCtx, documentId: Id<"writingDocuments">, number: number): Promise<Revision | null> {
+  const row = await revisionRow(ctx, documentId, number);
+  if (!row) return null;
+  if (row.from === undefined) return { ...row, parts: fullList(row) ?? [] };
+  const from = fullList(await revisionRow(ctx, documentId, row.from));
+  if (!from) throw new ConvexError("Part of this revision is missing.");
+  return { ...row, parts: applyListChange(from, row.change!) };
+}
 export const partText = async (ctx: QueryCtx, documentId: Id<"writingDocuments">, hash: string): Promise<string | undefined> =>
   (await ctx.db.query("writingParts").withIndex("by_hash", (q) => q.eq("documentId", documentId).eq("hash", hash)).unique())?.text;
 
@@ -244,18 +258,24 @@ export async function makeRevision(
     pages: isScript ? live.pages ?? document.pages : 1,
   };
   const now = Date.now();
+  const listed: ListedPart[] = parts.map(({ key, hash, heading, number: own }, i) => ({ key, hash, heading, size: found[i]!.size, ...(own ? { number: own } : {}) }));
   let previousAt = previous?.createdAt;
+  // The full list the last revision is based on, or the last revision itself.
+  let from = previous?.from ?? previous?.number;
   if (previous && !isCopy) {
     const thinned = await thin(ctx, previous, document, hashes);
     if (thinned) {
       added.push(...thinned.added);
       previousAt = thinned.previousAt;
+      if (from === previous.number) from = undefined;
     }
   }
+  const fromList = from === undefined ? undefined : from === previous!.number ? previous!.parts : fullList(await revisionRow(ctx, documentId, from));
+  const change = fromList && listChange(fromList, listed);
   await ctx.db.insert("writingRevisions", {
     documentId, number, reason, ...(options.label ? { label: options.label.trim().slice(0, 120) } : {}),
     pinned: reason !== "auto",
-    parts: parts.map(({ key, hash, heading, number: own }, i) => ({ key, hash, heading, size: found[i]!.size, ...(own ? { number: own } : {}) })),
+    ...(change === undefined ? { list: packList(listed) } : { from: from!, change }), scenes: listed.filter((p) => p.heading).length,
     added, words, readerVersion: READER_VERSION, byUserId: options.userId, createdAt: now, ...(previousAt && !isCopy ? { previousAt } : {}),
   });
   await ctx.db.patch(documentId, {
@@ -279,7 +299,7 @@ async function patchedSince(ctx: QueryCtx, document: Document, live: OpenLive, p
 
 /**
  * Removes the automatic revision being replaced when it is recent and nothing
- * refers to it. Only the newest revision can go, so the scene texts it added are
+ * refers to it. Only the newest revision can go, so no later one is based on its list, and the scene texts it added are
  * used by nothing else. Returns the added texts that live on in the new one, and when the one before it was made.
  */
 async function thin(ctx: MutationCtx, previous: Revision, document: Document, hashes: ReadonlySet<string>): Promise<{ added: string[]; previousAt: number } | undefined> {

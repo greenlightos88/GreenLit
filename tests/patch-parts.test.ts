@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { classify, survey } from "../convex/domain/writing/lines";
+import { applyListChange, listChange, packList, unpackList } from "../convex/domain/writing/partList";
 import { patchParts } from "../convex/domain/writing/patchParts";
 import { splitParts } from "../convex/domain/writing/scenes";
 import type { DocumentKind } from "../convex/domain/writing/scenes";
@@ -76,4 +77,25 @@ test("a save sends far-apart edits as small changes that give back the exact tex
   const changes = changesBetween(script, script.replace("Line 20 ", "Line twenty ").replace("Line 880 ", "Line 880, "));
   expect(changes.map((c) => c.insert)).toEqual([",", "twenty"]);
   expect(changesBetween(script, "")).toEqual([{ from: 0, to: script.length, insert: "" }]);
+});
+
+test("a revision's list of scenes comes back exactly from the difference it stores", () => {
+  let stored = 0;
+  for (let round = 0; round < 800; round++) {
+    const list = Array.from({ length: 20 + rnd(80) }, (_, i) => ({ key: `s${i}`, hash: `h${rnd(1e9)}`, heading: pick(["", 'INT. "A" - DAY', "EXT. Ọ̀ṢUN\u2028ROAD"]), size: rnd(3_000), ...(rnd(6) ? {} : { number: `${i}A` }) }));
+    const next = [...list];
+    for (let k = rnd(4); k > 0; k--) {
+      const at = rnd(next.length + 1);
+      if (rnd(3) === 0) next.splice(at, rnd(3));
+      else if (rnd(2)) next.splice(at, 0, { key: `n${k}${round}`, hash: "new", heading: "INT. NEW - DAY", size: 5 });
+      else next.splice(rnd(next.length), 0, ...next.splice(at, 2));
+    }
+    expect(unpackList(packList(next))).toEqual(next);
+    const change = listChange(list, next);
+    if (change === undefined) continue;
+    stored++;
+    expect(applyListChange(list, change)).toEqual(next);
+  }
+  expect(stored).toBeGreaterThan(500);
+  expect(unpackList(packList([]))).toEqual([]);
 });

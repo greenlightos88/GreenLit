@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { applySplice, spliceBetween } from "../convex/domain/writing/text";
 import { survey } from "../convex/domain/writing/lines";
+import { unpackList } from "../convex/domain/writing/partList";
 import { packReading, unpackReading } from "../convex/domain/writing/packed";
 import { readScene } from "../convex/domain/writing/reading";
 import { api } from "../convex/_generated/api";
@@ -138,14 +139,20 @@ describe("writing first", () => {
     expect((await as.query(api.writing.loadDraft, { documentId })).text).toBe(text);
   });
 
-  test("readings stored before they were packed are still understood", async () => {
+  test("readings and revisions stored in the older form are still understood", async () => {
     const t = setup();
     const p = await project(t);
     const packed = await p.look();
     await t.run(async (ctx) => {
+      const [first] = await ctx.db.query("writingRevisions").collect();
+      await ctx.db.patch(first!._id, { parts: unpackList(first!.list!), list: undefined, scenes: undefined });
       for (const r of await ctx.db.query("sceneReadings").collect()) await ctx.db.patch(r._id, { reading: unpackReading(r.reading as string) });
     });
     expect(await p.look()).toEqual(packed);
+    expect((await p.as.query(api.writing.listRevisions, { documentId: p.documentId }))[0]!.scenes).toBe(2);
+    await p.write(SCRIPT.replace("weather", "rain"));
+    expect((await p.as.query(api.writing.getRevision, { documentId: p.documentId, number: 2 }))!.text).toContain("rain");
+    expect((await p.as.query(api.writing.getRevision, { documentId: p.documentId, number: 1 }))!.text).toBe(SCRIPT);
     const reading = readScene(`= A quarrel.\n${SCRIPT}\n[[Theme: loss]]`, "screenplay");
     expect(unpackReading(packReading(reading))).toEqual(reading);
     expect(packReading(reading).length).toBeLessThan(JSON.stringify(reading).length * 0.7);

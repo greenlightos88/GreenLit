@@ -3,31 +3,42 @@
  *
  *   bun evals/costs.ts
  *
- * MEASURED values come from this code: database traffic from a 165,000-character
- * script on a local Convex server, tokens from evals/read-scenes.ts (short scenes,
- * so tokens written are rounded up). ASSUMED values are guesses about people, so
- * change them when real use is known. Prices are from each service's own pages on
- * 2026-12-25.
+ * MEASURED values come from this code on a local Convex server with a script of
+ * 165,000 characters: traffic from evals/traffic.ts, tokens from
+ * evals/read-scenes.ts (short scenes, so tokens written are rounded up). ASSUMED
+ * values are guesses about people, so change them when real use is known. Prices
+ * are from each service's own pages on 2026-12-25.
  */
 import { PROVIDERS } from "../convex/domain/inference/catalog";
 
 const MEASURED = {
-  // Kilobytes read and written in the database, for a feature-length script.
-  save: 2.55 + 1.04, readScript: 217, openScript: 167, openStory: 285,
+  // An hour of writing: saves, readings, one opening of the script, and two looks at the story.
+  hour: { mb: 1.7, calls: 290 },
+  // The same with story notes open beside the page.
+  hourWithNotes: { mb: 3.7, calls: 315 },
+  // The same two before the changes of 2026-12-25.
+  before: { mb: 8.5, mbWithNotes: 20.8 },
+  // One request to a model, with the reading dialog open.
+  request: { mb: 0.46, calls: 6.5 },
+  // Rows of one script, and what an hour of writing adds to its history.
+  scriptMB: 0.3, historyMBPerHour: 0.035,
   // One request: 24,000 characters of scenes, the instructions, and story memory.
   scenesPerRequest: 17, charsPerRequest: 36_000,
   charsPerToken: 3.56, tokensWrittenPerScene: 220,
 };
 const ASSUMED = {
-  // Per hour of writing.
-  saves: 450, readings: 15, opens: 1, storyViews: 2,
+  // Share of writing time with story notes open.
+  notesOpen: 0.25,
+  // Convex counts each index as another copy of the table. These tables have one.
+  copies: 2,
   // Repeated and wasted requests.
   extra: 1.1,
   // Newer Anthropic and OpenAI models count about this many times more tokens for the same text.
   newerTokenizer: 1.3,
   // Thinking before an answer, as a multiple of what is written.
   thinking: 1.5,
-  viewersPerWriter: 5, viewsEach: 4, viewKB: 300, viewCalls: 10,
+  // Sharing with viewers is not built. This is what it might add.
+  viewersPerWriter: 5, viewsEach: 4, viewKB: 110, viewCalls: 10,
 };
 interface Person { hours: number; scenes: number; closer: number }
 const PEOPLE = {
@@ -38,16 +49,21 @@ const PEOPLE = {
 const mean = (field: keyof Person): number => Object.values(PEOPLE).reduce((n, p) => n + p.share * p[field], 0);
 const average: Person = { hours: mean("hours"), scenes: mean("scenes"), closer: mean("closer") };
 
-const mbPerHour = (ASSUMED.saves * MEASURED.save + ASSUMED.readings * MEASURED.readScript + ASSUMED.opens * MEASURED.openScript + ASSUMED.storyViews * MEASURED.openStory) / 1_000;
-const callsPerHour = ASSUMED.saves * 2 + ASSUMED.readings * 5 + ASSUMED.opens * 12 + ASSUMED.storyViews * 8;
+const mixed = (closed: number, open: number): number => closed * (1 - ASSUMED.notesOpen) + open * ASSUMED.notesOpen;
+const mbPerHour = mixed(MEASURED.hour.mb, MEASURED.hourWithNotes.mb);
+const callsPerHour = Math.round(mixed(MEASURED.hour.calls, MEASURED.hourWithNotes.calls));
+const mbBefore = mixed(MEASURED.before.mb, MEASURED.before.mbWithNotes);
 const requests = (p: Person): number => ((p.scenes + p.closer) / MEASURED.scenesPerRequest) * ASSUMED.extra;
 const viewers = { gb: (ASSUMED.viewersPerWriter * ASSUMED.viewsEach * ASSUMED.viewKB) / 1e6, calls: ASSUMED.viewersPerWriter * ASSUMED.viewsEach * ASSUMED.viewCalls };
 const use = (p: Person, watched: boolean) => ({
-  gb: (p.hours * mbPerHour + requests(p) * 1.2) / 1_000 + (watched ? viewers.gb : 0),
-  calls: p.hours * callsPerHour + requests(p) * 12 + (watched ? viewers.calls : 0),
+  gb: (p.hours * mbPerHour + requests(p) * MEASURED.request.mb) / 1_000 + (watched ? viewers.gb : 0),
+  calls: p.hours * callsPerHour + requests(p) * MEASURED.request.calls + (watched ? viewers.calls : 0),
   // A request holds half a gigabyte of memory for about 40 seconds.
   compute: (requests(p) * 0.5 * 40) / 3_600,
 });
+/** Megabytes stored after some months, for a writer with one feature-length script. */
+const stored = (p: Person, months: number): number => (MEASURED.scriptMB + MEASURED.historyMBPerHour * p.hours * months) * ASSUMED.copies;
+const FREE_STORAGE_MB = 500;
 
 type Service = keyof typeof PROVIDERS;
 /** US dollars to read some scenes. */
@@ -68,10 +84,11 @@ function table(title: string, head: string[], rows: (string | number)[][]): void
 console.log(`One hour of writing: ${mbPerHour.toFixed(1)} MB of database traffic, ${callsPerHour.toLocaleString()} calls.\n`);
 table(
   "What fits in Convex's free plan (1 GB of database traffic and 1,000,000 calls a month, for the whole team)",
-  ["Everyone is", "Traffic each", "Calls each", "Writers that fit", "Runs out first"],
-  Object.entries({ ...PEOPLE, "a mix (60% light, 30% typical, 10% heavy)": average }).map(([name, p]) => {
+  ["Everyone is", "Traffic each", "Calls each", "Writers that fit", "Fitted before", "Months until 0.5 GB of storage is full"],
+  Object.entries({ ...PEOPLE, "a mix (60% light, 30% typical, 10% heavy)": average, "the mix, with AI off": { ...average, scenes: 0, closer: 0 } }).map(([name, p]) => {
     const { gb, calls } = use(p, false);
-    return [name, `${(gb * 1_000).toFixed(0)} MB`, Math.round(calls).toLocaleString(), Math.floor(Math.min(1 / gb, 1e6 / calls)), 1 / gb < 1e6 / calls ? "traffic" : "calls"];
+    const fit = Math.floor(Math.min(1 / gb, 1e6 / calls));
+    return [name, `${(gb * 1_000).toFixed(0)} MB`, Math.round(calls).toLocaleString(), fit, Math.floor(1_000 / (p.hours * mbBefore + requests(p) * 1.2)), Math.floor((FREE_STORAGE_MB / fit - stored(p, 0)) / (stored(p, 1) - stored(p, 0)))];
   }),
 );
 
@@ -93,7 +110,9 @@ function hosting(writers: number, p: Person): number {
   const over = (amount: number, free: number, price: number) => Math.max(0, amount - free) * price;
   const starter = over(gb, 1, 0.22) + over(calls / 1e6, 1, 2.2) + over(hours, 20, 0.33);
   const professional = 25 + over(gb, 50, 0.2) + over(calls / 1e6, 25, 2) + over(hours, 250, 0.3);
-  return Math.min(starter, professional) + over(writers, 50_000, 0.02);
+  // A year of history, past what each plan includes.
+  const gbStored = (stored(p, 12) * writers) / 1_000;
+  return Math.min(starter + over(gbStored, 0.5, 0.22), professional + over(gbStored, 50, 0.2)) + over(writers, 50_000, 0.02);
 }
 table(
   "What GreenLit would pay each month, by number of writers",

@@ -177,7 +177,7 @@ export const listRevisions = query({
     const { document } = await openDocument(ctx, args.documentId);
     const rows = await ctx.db.query("writingRevisions").withIndex("by_document", (q) => q.eq("documentId", document._id)).order("desc").take(200);
     return rows.map((r) => ({
-      number: r.number, reason: r.reason, label: r.label ?? null, words: r.words, scenes: r.parts.filter((p) => p.heading).length,
+      number: r.number, reason: r.reason, label: r.label ?? null, words: r.words, scenes: r.scenes ?? r.parts?.filter((p) => p.heading).length ?? 0,
       createdAt: r.createdAt, current: r.number === document.currentRevision,
     }));
   },

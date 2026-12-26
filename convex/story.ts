@@ -10,7 +10,7 @@ import type { Claim } from "./domain/writing/story";
 import { cleanFields, factByKey, fieldsOf, insertFact, liveFacts, nextVersion, provenanceOf, sameName, toFactRow } from "./factStore";
 import type { Fact } from "./factStore";
 import { liveOf, loadStory, makeRevision, openDocument, openProject, partText, revisionOf, textOf, writeHead } from "./writingStore";
-import type { Document } from "./writingStore";
+import type { Document, Revision } from "./writingStore";
 
 /**
  * What the script says, what the creator has decided, and where they differ.
@@ -144,7 +144,7 @@ export const decideClaims = mutation({
 });
 
 async function decideOne(ctx: MutationCtx, input: {
-  document: Document; userId: Id<"users">; claim: Claim; parts: Doc<"writingRevisions">["parts"];
+  document: Document; userId: Id<"users">; claim: Claim; parts: Revision["parts"];
   fragments: Map<string, Id<"fragments">>; action: "approve" | "reject" | "defer"; edits?: Record<string, string | number>; note?: string;
 }): Promise<string | null> {
   const { document, userId, claim, action } = input;
