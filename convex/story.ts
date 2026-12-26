@@ -9,7 +9,7 @@ import type { Decision, ScriptBasis } from "./domain/writing/review";
 import type { Claim } from "./domain/writing/story";
 import { cleanFields, factByKey, fieldsOf, insertFact, liveFacts, nextVersion, provenanceOf, sameName, toFactRow } from "./factStore";
 import type { Fact } from "./factStore";
-import { headOf, loadStory, makeRevision, openDocument, openProject, partText, revisionOf, writeHead } from "./writingStore";
+import { liveOf, loadStory, makeRevision, openDocument, openProject, partText, revisionOf, textOf, writeHead } from "./writingStore";
 import type { Document } from "./writingStore";
 
 /**
@@ -401,9 +401,9 @@ export const decideChange = mutation({
     const now = Date.now();
     if (action === "dismiss") {
       await ctx.db.patch(changeId, { status: "dismissed", decidedAt: now });
-      return { version: document.headVersion };
+      return { version: (await liveOf(ctx, document._id)).version };
     }
-    if (document.headVersion !== baseVersion) throw new Error("The script changed while you were looking. Check it and try again.");
+    if ((await liveOf(ctx, document._id)).version !== baseVersion) throw new Error("The script changed while you were looking. Check it and try again.");
     const [from, to] = action === "apply" ? [change.before, change.after] : [change.after, change.before];
     const number = await makeRevision(ctx, document._id, { reason: "before-change", userId });
     const before = (await revisionOf(ctx, document._id, number))!;
@@ -411,7 +411,7 @@ export const decideChange = mutation({
     const at = before.parts.findIndex((p) => p.key === change.sceneKey);
     const swapped = at < 0 ? undefined : swapOnce(texts[at]!, from, to);
     if (swapped === undefined) throw new Error("That passage has changed since, so nothing was touched. Edit it in the script.");
-    const { text: head } = await headOf(ctx, document._id);
+    const head = await textOf(ctx, document._id);
     const text = texts.with(at, swapped).join("\n");
     // The scenes must be the whole script, or this would drop words.
     if (texts.join("\n") !== head) throw new Error("The script could not be matched to its scenes. Nothing was touched.");

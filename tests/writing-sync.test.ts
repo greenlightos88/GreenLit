@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { applySplice } from "../convex/domain/writing/text";
 import { DocumentSync } from "../src/writing/sync";
 import type { Journal, JournalEntry, ServerDraft, Transport } from "../src/writing/sync";
 
@@ -6,15 +7,19 @@ import type { Journal, JournalEntry, ServerDraft, Transport } from "../src/writi
 class Server {
   head: ServerDraft = { text: "one\n\ntwo\n\nthree", version: 1 };
   copies: string[] = [];
+  sent: string[] = [];
   down = false;
   loseReply = false;
   private lastId = "";
   transport: Transport = {
     load: async () => ({ ...this.head }),
-    save: async ({ baseVersion, text, saveId }) => {
+    save: async ({ baseVersion, change, length, saveId }) => {
       if (this.down) throw new Error("Uncaught Error: Down");
-      if (saveId !== this.lastId && text !== this.head.text) {
+      this.sent.push(change.insert);
+      if (saveId !== this.lastId) {
         if (baseVersion !== this.head.version) return { ok: false, ...this.head };
+        const text = applySplice(this.head.text, change);
+        expect(text).toHaveLength(length);
         this.head = { text, version: this.head.version + 1 };
         this.lastId = saveId;
       }
@@ -115,6 +120,50 @@ describe("DocumentSync", () => {
     await settle();
     expect(server.head.version).toBe(2);
     expect(a.sync.state.phase).toBe("saved");
+  });
+
+  test("typing on after a lost reply sends the first save again, then the rest, with no false conflict", async () => {
+    const server = new Server();
+    const a = await open(server);
+    server.loseReply = true;
+    a.type("two", "tw");
+    jest.advanceTimersByTime(2_000);
+    for (let k = 0; k < 10; k++) await Promise.resolve();
+    expect([a.sync.state.phase, server.head.version]).toEqual(["failed", 2]);
+    a.type("tw", "twenty");
+    // Another device's notice arrives before the retry.
+    a.sync.noticeVersion(2);
+    await settle();
+    expect(server.head).toEqual({ text: "one\n\ntwenty\n\nthree", version: 3 });
+    expect(a.sync.state.phase).toBe("saved");
+  });
+
+  test("only what changed is sent, and the safety copy is written within a second of typing", async () => {
+    const server = new Server();
+    server.head.text = `${"A long scene.\n\n".repeat(5_000)}two`;
+    const a = await open(server);
+    a.type("two", "two 🎬");
+    jest.advanceTimersByTime(1_000);
+    expect(a.device.entry!.text).toEndWith("two 🎬");
+    expect(server.sent).toEqual([]);
+    await settle();
+    // The clapperboard and the film camera share their first half; it must not be sent alone.
+    a.type("🎬", "🎥");
+    await settle();
+    expect(server.sent).toEqual([" 🎬", "🎥"]);
+    expect(server.head.text).toEndWith("two 🎥");
+  });
+
+  test("words typed while the last save was on its way are sent even if the page closes", async () => {
+    const server = new Server();
+    const a = await open(server);
+    a.type("one", "ONE");
+    void a.sync.flush();
+    a.type("two", "TWO");
+    a.sync.dispose();
+    await settle();
+    expect(server.head.text).toBe("ONE\n\nTWO\n\nthree");
+    expect(a.device.entry).toBeNull();
   });
 
   test("unsaved words open without a connection, then merge when it returns", async () => {

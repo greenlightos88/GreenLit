@@ -19,10 +19,12 @@ import { needsYou, ProjectData, useProject } from "./project/shared";
 import type { Kind, Workspace } from "./project/shared";
 import { Beats, People, Places, Scenes, Timeline } from "./project/Story";
 import { attempt, Dialog, Menu, openPalette, plural, say, useDestinations, when } from "./ui";
+import { useReadNow } from "./useReadNow";
 
 export function ProjectPage() {
   const projectId = useParams({ strict: false }).projectId as Id<"projects">;
   const workspace = useQuery(api.story.getWorkspace, { projectId });
+  useReadNow(projectId);
   if (!workspace) return <div className="proj"><header className="g-top"><Link to="/" className="g-brand">GreenLit</Link></header><main className="sheet"><section role="status" className="dim">Opening…</section></main></div>;
   return <ProjectData value={workspace}><Project key={projectId} /></ProjectData>;
 }

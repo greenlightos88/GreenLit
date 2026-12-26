@@ -8,6 +8,8 @@ import type { SceneReading } from "./domain/writing/reading";
 import { keepIdentities, splitParts } from "./domain/writing/scenes";
 import type { KeyedPart } from "./domain/writing/scenes";
 import { assembleStory } from "./domain/writing/story";
+import { applySplice } from "./domain/writing/text";
+import type { Splice } from "./domain/writing/text";
 import type { AiReading, Story } from "./domain/writing/story";
 import { AI_READER_VERSION } from "./domain/writing/extraction";
 
@@ -18,6 +20,9 @@ type Reason = Revision["reason"];
 /** Convex stores at most 1 MiB in a row. */
 const MAX_BYTES = 900_000;
 const THIN_AFTER_MS = 10 * 60_000;
+/** Edits are folded into the stored text past either limit, so opening a script stays quick. */
+const FOLD_EDITS = 120;
+const FOLD_CHARS = 40_000;
 
 /** Owner check with typed rows. `assertProjectAccess` stays the only gate. */
 export async function openProject(ctx: QueryCtx, projectId: Id<"projects">) {
@@ -35,18 +40,74 @@ export const cleanTitle = (title: string): string => {
   if (!s) throw new Error("Give it a title.");
   return s;
 };
+const TOO_LONG = "This document is over the 900 KB limit. Split it into two documents.";
 export function checkText(text: string): string {
   const clean = text.replace(/\r\n?/g, "\n");
   if (new TextEncoder().encode(clean).length > MAX_BYTES) {
-    throw new Error("This document is over the 900 KB limit. Split it into two documents.");
+    throw new Error(TOO_LONG);
   }
   return clean;
 }
 
-export async function headOf(ctx: QueryCtx, documentId: Id<"writingDocuments">) {
+async function headOf(ctx: QueryCtx, documentId: Id<"writingDocuments">) {
   const head = await ctx.db.query("writingHeads").withIndex("by_document", (q) => q.eq("documentId", documentId)).unique();
   if (!head) throw new Error("Document text not found.");
   return head;
+}
+const editsOf = (ctx: QueryCtx, documentId: Id<"writingDocuments">, after: number) =>
+  ctx.db.query("writingEdits").withIndex("by_document", (q) => q.eq("documentId", documentId).gt("version", after)).collect();
+
+export type Live = Omit<Doc<"writingLive">, "_id" | "_creationTime">;
+export async function liveOf(ctx: QueryCtx, documentId: Id<"writingDocuments">): Promise<Live & { _id?: Id<"writingLive"> }> {
+  const live = await ctx.db.query("writingLive").withIndex("by_document", (q) => q.eq("documentId", documentId)).unique();
+  if (live) return live;
+  // A document from before this table existed. Its next save makes the row.
+  const head = await headOf(ctx, documentId);
+  return {
+    documentId, version: head.version, saveId: head.saveId!, savedByUserId: head.savedByUserId!, savedAt: head.savedAt!,
+    length: head.text.length, edits: 0, editChars: 0, readVersion: 0,
+  };
+}
+export async function setLive(ctx: MutationCtx, live: Awaited<ReturnType<typeof liveOf>>, change: Partial<Live>) {
+  const { _id, ...row } = live;
+  if (_id) await ctx.db.patch(_id, change);
+  else await ctx.db.insert("writingLive", { ...row, ...change });
+}
+
+/** The text as it is now. This reads the whole script, so a save avoids it. */
+export async function textOf(ctx: QueryCtx, documentId: Id<"writingDocuments">): Promise<string> {
+  const head = await headOf(ctx, documentId);
+  return (await editsOf(ctx, documentId, head.version)).reduce(applySplice, head.text);
+}
+
+/** Stores `text` as the whole script at `version` and drops the edits it already contains. */
+async function fold(ctx: MutationCtx, documentId: Id<"writingDocuments">, text: string, version: number) {
+  const head = await headOf(ctx, documentId);
+  await ctx.db.patch(head._id, { text: checkText(text), version });
+  for (const edit of await editsOf(ctx, documentId, 0)) await ctx.db.delete(edit._id);
+}
+
+/** Adds one edit on top of the current version. The caller has checked that version. */
+export async function addEdit(
+  ctx: MutationCtx, live: Awaited<ReturnType<typeof liveOf>>,
+  input: { change: Splice; length: number; saveId: string; userId: Id<"users"> },
+): Promise<number> {
+  const { change, length } = input;
+  const inside = Number.isInteger(change.from) && Number.isInteger(change.to) && change.from >= 0 && change.from <= change.to && change.to <= live.length;
+  if (!inside || live.length - (change.to - change.from) + change.insert.length !== length || change.insert.includes("\r")) {
+    throw new Error("This page is out of step with the server. Reload it. Your words are kept on this device.");
+  }
+  if (length > MAX_BYTES) throw new Error(TOO_LONG);
+  const version = live.version + 1;
+  const row = { version, saveId: input.saveId, savedByUserId: input.userId, savedAt: Date.now(), length };
+  if (live.edits >= FOLD_EDITS || live.editChars + change.insert.length > FOLD_CHARS) {
+    await fold(ctx, live.documentId, applySplice(await textOf(ctx, live.documentId), change), version);
+    await setLive(ctx, live, { ...row, edits: 0, editChars: 0 });
+  } else {
+    await ctx.db.insert("writingEdits", { documentId: live.documentId, version, ...change });
+    await setLive(ctx, live, { ...row, edits: live.edits + 1, editChars: live.editChars + change.insert.length });
+  }
+  return version;
 }
 export const revisionOf = (ctx: QueryCtx, documentId: Id<"writingDocuments">, number: number) =>
   ctx.db.query("writingRevisions").withIndex("by_document", (q) => q.eq("documentId", documentId).eq("number", number)).unique();
@@ -69,9 +130,12 @@ export async function createDocumentRow(
   const documentId = await ctx.db.insert("writingDocuments", {
     projectId: input.projectId, title: cleanTitle(input.title), kind: input.kind,
     isMain: input.kind === "screenplay" && !siblings.some((d) => d.isMain && !d.deletedAt),
-    headVersion: 1, currentRevision: 0, lastRevision: 0, nextScene: 1, words: 0, pages: 1, createdAt: now, updatedAt: now,
+    currentRevision: 0, lastRevision: 0, nextScene: 1, words: 0, pages: 1, createdAt: now, updatedAt: now,
   });
-  await ctx.db.insert("writingHeads", { documentId, text, version: 1, saveId: "created", savedByUserId: input.userId, savedAt: now });
+  await ctx.db.insert("writingHeads", { documentId, text, version: 1 });
+  await ctx.db.insert("writingLive", {
+    documentId, version: 1, saveId: "created", savedByUserId: input.userId, savedAt: now, length: text.length, edits: 0, editChars: 0, readVersion: 0,
+  });
   await ctx.db.patch(input.projectId, { updatedAt: now });
   await makeRevision(ctx, documentId, { reason: "auto", userId: input.userId });
   return documentId;
@@ -79,11 +143,11 @@ export async function createDocumentRow(
 
 /** Replaces the text. Callers have already checked the version it is based on. */
 export async function writeHead(ctx: MutationCtx, document: Document, input: { text: string; saveId: string; userId: Id<"users"> }) {
-  const now = Date.now();
-  const head = await headOf(ctx, document._id);
-  const version = head.version + 1;
-  await ctx.db.patch(head._id, { text: checkText(input.text), version, saveId: input.saveId, savedByUserId: input.userId, savedAt: now });
-  await ctx.db.patch(document._id, { headVersion: version, updatedAt: now });
+  const live = await liveOf(ctx, document._id);
+  const version = live.version + 1;
+  const text = checkText(input.text);
+  await fold(ctx, document._id, text, version);
+  await setLive(ctx, live, { version, saveId: input.saveId, savedByUserId: input.userId, savedAt: Date.now(), length: text.length, edits: 0, editChars: 0 });
   return version;
 }
 
@@ -99,7 +163,11 @@ export async function makeRevision(
   const document = (await ctx.db.get(documentId))!;
   const { reason } = options;
   const isCopy = reason === "copy";
-  const text = options.text ?? (await headOf(ctx, documentId)).text;
+  const text = options.text ?? (await textOf(ctx, documentId));
+  if (!isCopy) {
+    const live = await liveOf(ctx, documentId);
+    if (live.readVersion !== live.version || live.readingDueAt !== undefined) await setLive(ctx, live, { readVersion: live.version, readingDueAt: undefined });
+  }
   const previous = document.currentRevision ? await revisionOf(ctx, documentId, document.currentRevision) : null;
   const found = splitParts(text, document.kind);
   const same = previous?.parts.length === found.length && previous.parts.every((p, i) => p.hash === found[i]!.hash);
@@ -124,7 +192,11 @@ export async function makeRevision(
     await ctx.db.insert("writingParts", { documentId, hash: part.hash, text: part.text });
     added.push(part.hash);
   }
-  for (const part of new Map(parts.map((p) => [p.hash, p])).values()) await ensureReading(ctx, document, part.hash, part.text);
+  // Scenes the last revision already had were read then, unless the rules are newer now.
+  const sameRules = previous?.readerVersion === READER_VERSION;
+  for (const part of new Map(parts.map((p) => [p.hash, p])).values()) {
+    if (!sameRules || !known.has(part.hash)) await ensureReading(ctx, document, part.hash, part.text);
+  }
 
   const number = document.lastRevision + 1;
   const lines = text.split("\n");
@@ -135,11 +207,11 @@ export async function makeRevision(
     documentId, number, reason, ...(options.label ? { label: options.label.trim().slice(0, 120) } : {}),
     pinned: reason !== "auto",
     parts: parts.map(({ key, hash, heading, number: own }) => ({ key, hash, heading, ...(own ? { number: own } : {}) })),
-    added, words, byUserId: options.userId, createdAt: Date.now(),
+    added, words, readerVersion: READER_VERSION, byUserId: options.userId, createdAt: Date.now(),
   });
   await ctx.db.patch(documentId, {
     lastRevision: number, nextScene: next, readingError: undefined,
-    ...(isCopy ? {} : { currentRevision: number, words, pages: info?.pages ?? 1 }),
+    ...(isCopy ? {} : { currentRevision: number, words, pages: info?.pages ?? 1, updatedAt: Date.now() }),
   });
   return number;
 }

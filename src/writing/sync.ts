@@ -1,17 +1,20 @@
 /**
  * Keeps one open document in step with the server.
  *
- * Every change is written to this device first, then sent with the version it
- * was based on. If someone else saved in between, the two are merged. If both
+ * Every change is written to this device within a second. What changed is sent
+ * a little later, with the version it was based on. If someone else saved in between, the two are merged. If both
  * changed the same lines, saving stops until the writer chooses, and the wording
  * they did not choose is kept as a revision. Nothing is ever overwritten.
  */
-import { merge3 } from "@domain/writing/text";
+import { merge3, spliceBetween } from "@domain/writing/text";
+import type { Splice } from "@domain/writing/text";
 
 export interface ServerDraft { text: string; version: number }
+/** Only what changed since `baseVersion`, and the length it should come to. */
+export interface SaveInput { baseVersion: number; change: Splice; length: number; saveId: string }
 export interface Transport {
   load(): Promise<ServerDraft>;
-  save(input: { baseVersion: number; text: string; saveId: string }): Promise<{ ok: true; version: number } | { ok: false; version: number; text: string }>;
+  save(input: SaveInput): Promise<{ ok: true; version: number } | { ok: false; version: number; text: string }>;
   keepCopy(text: string, label: string): Promise<unknown>;
 }
 export interface JournalEntry { text: string; base: string; baseVersion: number; at: number }
@@ -36,8 +39,9 @@ export interface SyncState {
   savedAt?: number;
 }
 
-const SAVE_AFTER_MS = 700;
-const SAVE_WITHIN_MS = 3_000;
+const COPY_WITHIN_MS = 1_000;
+const SAVE_AFTER_MS = 2_000;
+const SAVE_WITHIN_MS = 10_000;
 const RETRY_MS = 5_000;
 const OFFLINE_OPEN_MS = 3_000;
 
@@ -51,7 +55,9 @@ export class DocumentSync {
   private sending = false;
   private fetching = false;
   private disposed = false;
-  private pendingId?: { text: string; id: string };
+  /** A save whose reply has not come. It is repeated exactly before anything else is sent. */
+  private pending?: { text: string; input: SaveInput };
+  private copyTimer?: ReturnType<typeof setTimeout>;
   private timer?: ReturnType<typeof setTimeout>;
   private dirtySince = 0;
   private listeners = new Set<() => void>();
@@ -129,11 +135,17 @@ export class DocumentSync {
     this.text = text;
     if (!this.dirtySince) this.dirtySince = Date.now();
     if (this.state.phase === "saved") this.set({ phase: "unsaved" });
+    this.copyTimer ??= setTimeout(() => {
+      this.copyTimer = undefined;
+      if (this.dirty) this.write();
+    }, COPY_WITHIN_MS);
     this.schedule();
   }
   dismissRecovery(): void { this.set({ recovered: false }); }
 
   private write() {
+    clearTimeout(this.copyTimer);
+    this.copyTimer = undefined;
     const journalled = this.journal.write({ text: this.text, base: this.base.text, baseVersion: this.base.version, at: Date.now() });
     if (journalled !== this.state.journalled) this.set({ journalled });
   }
@@ -150,18 +162,22 @@ export class DocumentSync {
     clearTimeout(this.timer);
     if (!this.opened || !this.dirty) return;
     this.write();
-    if (this.sending || this.newer || this.disposed) return;
-    const text = this.text;
-    // The same text is always sent under the same id, so a repeat after a lost reply is recognised.
-    if (this.pendingId?.text !== text) this.pendingId = { text, id: crypto.randomUUID() };
+    if (this.sending || this.newer) return;
+    this.pending ??= {
+      text: this.text,
+      input: { baseVersion: this.base.version, change: spliceBetween(this.base.text, this.text), length: this.text.length, saveId: crypto.randomUUID() },
+    };
+    const { text, input } = this.pending;
     this.sending = true;
     this.dirtySince = 0;
     try {
-      const reply = await this.transport.save({ baseVersion: this.base.version, text, saveId: this.pendingId.id });
+      const reply = await this.transport.save(input);
       this.sending = false;
+      this.pending = undefined;
       if (reply.ok) {
         this.base = { text, version: reply.version };
-        if (this.dirty) this.schedule();
+        // The page may have closed while this was on its way, with more typed since.
+        if (this.dirty) void (this.disposed ? this.flush() : this.schedule());
         else {
           this.journal.clear();
           this.set({ phase: "saved", savedAt: Date.now(), error: undefined });
@@ -171,6 +187,7 @@ export class DocumentSync {
       this.sending = false;
       this.set({ phase: "failed", error: message(error) });
       this.dirtySince = 0;
+      if (this.disposed) return;
       this.timer = setTimeout(() => void this.flush(), RETRY_MS);
     }
     void this.fetchNewer();
@@ -182,7 +199,7 @@ export class DocumentSync {
     void this.fetchNewer();
   }
   private async fetchNewer() {
-    if (!this.opened || this.disposed || this.sending || this.fetching || this.remoteVersion <= (this.newer ?? this.base).version) return;
+    if (!this.opened || this.disposed || this.sending || this.pending || this.fetching || this.remoteVersion <= (this.newer ?? this.base).version) return;
     this.fetching = true;
     try {
       this.receive(await this.transport.load());
@@ -194,7 +211,14 @@ export class DocumentSync {
   }
 
   private receive(server: ServerDraft) {
-    if (this.disposed || this.sending || server.version <= this.base.version) return;
+    if (this.disposed || this.sending) return;
+    if (server.version <= this.base.version) {
+      if (this.dirty) this.schedule();
+      return;
+    }
+    // Our own save arrived and only its reply was lost, so there is nothing to merge.
+    if (this.pending?.text === server.text) this.base = { text: server.text, version: this.base.version };
+    this.pending = undefined;
     const merged = merge3(this.base.text, this.text, server.text);
     if (merged.conflicts.length) {
       this.newer = server;
@@ -240,6 +264,7 @@ export class DocumentSync {
     }
     this.disposed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.copyTimer);
   }
 }
 

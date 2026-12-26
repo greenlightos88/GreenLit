@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { convexTest } from "convex-test";
 import type { FunctionReturnType } from "convex/server";
+import { applySplice, spliceBetween } from "../convex/domain/writing/text";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
@@ -43,8 +44,10 @@ async function project(t: ReturnType<typeof setup>, text = SCRIPT, subject = "ow
   let saves = 0;
   /** Saves and lets the scheduled reading run. */
   const write = async (next: string) => {
-    const { version } = await as.query(api.writing.loadDraft, { documentId: ids.documentId });
-    const saved = await as.mutation(api.writing.saveDraft, { documentId: ids.documentId, baseVersion: version, text: next, saveId: `w${++saves}` });
+    const { version, text } = await as.query(api.writing.loadDraft, { documentId: ids.documentId });
+    const saved = await as.mutation(api.writing.saveDraft, {
+      documentId: ids.documentId, baseVersion: version, change: spliceBetween(text, next), length: next.length, saveId: `w${++saves}`,
+    });
     await t.finishAllScheduledFunctions(jest.runAllTimers);
     return saved;
   };
@@ -82,7 +85,7 @@ describe("writing first", () => {
   test("a save on an old version is refused with the newer text, and nothing is lost", async () => {
     const p = await project(setup());
     const save = (baseVersion: number, text: string, saveId: string) =>
-      p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion, text, saveId });
+      p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion, change: spliceBetween(SCRIPT, text), length: text.length, saveId });
     expect(await save(1, "laptop", "a")).toEqual({ ok: true, version: 2 });
     expect(await save(1, "phone", "b")).toEqual({ ok: false, version: 2, text: "laptop" });
     // The first save again, as when its reply was lost.
@@ -90,6 +93,55 @@ describe("writing first", () => {
     const number = await p.as.mutation(api.writing.keepCopy, { documentId: p.documentId, text: "phone", label: "From my phone" });
     expect((await p.as.query(api.writing.getRevision, { documentId: p.documentId, number }))!.text).toBe("phone");
     expect((await p.as.query(api.writing.loadDraft, { documentId: p.documentId })).text).toBe("laptop");
+  });
+
+  test("hundreds of small saves add up to the same script, and are folded away", async () => {
+    const t = setup();
+    const p = await project(t);
+    let [text, version, r] = [SCRIPT, 1, 5];
+    const n = (k: number) => (r = (r * 16807) % 2147483647) % k;
+    for (let i = 0; i < 300; i++) {
+      const from = n(text.length);
+      const change = { from, to: Math.min(text.length, from + n(6)), insert: i === 150 ? "A long paste. ".repeat(4_000) : `w${i} ` };
+      text = applySplice(text, change);
+      const saved = await p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion: version, change, length: text.length, saveId: `s${i}` });
+      expect(saved).toEqual({ ok: true, version: ++version });
+    }
+    expect((await p.as.query(api.writing.loadDraft, { documentId: p.documentId })).text).toBe(text);
+    expect((await t.run((ctx) => ctx.db.query("writingEdits").collect())).length).toBeLessThan(130);
+    // Nothing was read while typing went on. Opening the project reads it once, and once only.
+    const revision = async () => (await p.look()).main!.revision;
+    expect(await revision()).toBe(1);
+    await p.as.mutation(api.writing.readNow, { projectId: p.projectId });
+    await p.as.mutation(api.writing.readNow, { projectId: p.projectId });
+    expect(await revision()).toBe(2);
+    expect((await p.as.query(api.writing.getRevision, { documentId: p.documentId, number: 2 }))!.text).toBe(text);
+    await p.as.mutation(api.writing.restoreRevision, { documentId: p.documentId, number: 1, baseVersion: version });
+    expect((await p.as.query(api.writing.loadDraft, { documentId: p.documentId })).text).toBe(SCRIPT);
+  });
+
+  test("an edit that does not fit the saved text is refused whole", async () => {
+    const p = await project(setup());
+    for (const [change, length] of [
+      [{ from: 0, to: 0, insert: "x" }, SCRIPT.length], [{ from: 5, to: 2, insert: "" }, SCRIPT.length], [{ from: -1, to: 0, insert: "" }, SCRIPT.length - 1],
+      [{ from: 0, to: SCRIPT.length + 1, insert: "" }, 0], [{ from: 0, to: 0, insert: "a\r" }, SCRIPT.length + 2],
+    ] as const) {
+      await expect(p.as.mutation(api.writing.saveDraft, { documentId: p.documentId, baseVersion: 1, change, length, saveId: "bad" })).rejects.toThrow("out of step");
+    }
+    expect(await p.as.query(api.writing.loadDraft, { documentId: p.documentId })).toMatchObject({ text: SCRIPT, version: 1 });
+  });
+
+  test("a script saved before live rows existed still opens and saves", async () => {
+    const t = setup();
+    const p = await project(t);
+    await t.run(async (ctx) => {
+      const user = (await ctx.db.query("users").first())!;
+      await ctx.db.delete((await ctx.db.query("writingLive").first())!._id);
+      await ctx.db.patch((await ctx.db.query("writingHeads").first())!._id, { version: 7, saveId: "old", savedByUserId: user._id, savedAt: 1 });
+    });
+    expect(await p.as.query(api.writing.loadDraft, { documentId: p.documentId })).toMatchObject({ text: SCRIPT, version: 7 });
+    expect(await p.write(SCRIPT.replace("Come back!", "Wait."))).toEqual({ ok: true, version: 8 });
+    expect((await p.look()).main!.revision).toBe(2);
   });
 
   test("restoring a revision keeps the text it replaces", async () => {
@@ -301,7 +353,8 @@ describe("ownership", () => {
       loadDraft: () => x.query(api.writing.loadDraft, { documentId }),
       firstPage: () => x.query(api.writing.firstPage, { documentId }),
       setMarking: () => x.mutation(api.writing.setMarking, { documentId, on: true }),
-      saveDraft: () => x.mutation(api.writing.saveDraft, { documentId, baseVersion: 1, text: "x", saveId: "x" }),
+      saveDraft: () => x.mutation(api.writing.saveDraft, { documentId, baseVersion: 1, change: { from: 0, to: 0, insert: "x" }, length: 1, saveId: "x" }),
+      readNow: () => x.mutation(api.writing.readNow, { projectId }),
       listRevisions: () => x.query(api.writing.listRevisions, { documentId }),
       getRevision: () => x.query(api.writing.getRevision, { documentId, number: 1 }),
       nameRevision: () => x.mutation(api.writing.nameRevision, { documentId, label: "x" }),

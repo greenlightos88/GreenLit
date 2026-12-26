@@ -552,7 +552,6 @@ export default defineSchema({
     title: v.string(),
     kind: v.union(v.literal("screenplay"), v.literal("markdown")),
     isMain: v.boolean(),
-    headVersion: v.number(),
     // The latest revision made from the text, and the last number given out
     // (a kept copy also takes a number).
     currentRevision: v.number(),
@@ -562,22 +561,51 @@ export default defineSchema({
     pages: v.number(),
     // The revision the creator is marking changes from, and its name.
     marking: v.optional(v.object({ from: v.number(), name: v.string() })),
-    // Set while a reading of the script is due.
-    readingDueAt: v.optional(v.number()),
     readingError: v.optional(v.string()),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
+    // Only on documents from before writingLive existed.
+    headVersion: v.optional(v.number()),
+    readingDueAt: v.optional(v.number()),
   }).index("by_project", ["projectId"]),
 
-  writingHeads: defineTable({
+  // What changes with every save. It is a small row of its own so that a save
+  // does not run the queries that show lists, facts, or the story again.
+  writingLive: defineTable({
     documentId: v.id("writingDocuments"),
-    text: v.string(),
     version: v.number(),
     saveId: v.string(),
     savedByUserId: v.id("users"),
     savedAt: v.number(),
+    length: v.number(),
+    // Edits waiting in writingEdits, and how much text they carry.
+    edits: v.number(),
+    editChars: v.number(),
+    // The version the last reading saw. A later version is not in a revision yet.
+    readVersion: v.number(),
+    // Set while a reading of the script is due.
+    readingDueAt: v.optional(v.number()),
   }).index("by_document", ["documentId"]),
+
+  // The text at one version. The edits with a higher version are applied on top.
+  writingHeads: defineTable({
+    documentId: v.id("writingDocuments"),
+    text: v.string(),
+    version: v.number(),
+    saveId: v.optional(v.string()),
+    savedByUserId: v.optional(v.id("users")),
+    savedAt: v.optional(v.number()),
+  }).index("by_document", ["documentId"]),
+
+  // One save: what was replaced, not the whole script. Removed once folded into writingHeads.
+  writingEdits: defineTable({
+    documentId: v.id("writingDocuments"),
+    version: v.number(),
+    from: v.number(),
+    to: v.number(),
+    insert: v.string(),
+  }).index("by_document", ["documentId", "version"]),
 
   // An immutable list of scene texts. Automatic ones are thinned to one every
   // ten minutes unless a decision refers to them.
@@ -602,6 +630,8 @@ export default defineSchema({
     // Scene texts that first appeared in this revision.
     added: v.array(v.string()),
     words: v.number(),
+    // The rules that read these scenes. Newer rules read every scene again.
+    readerVersion: v.optional(v.string()),
     byUserId: v.id("users"),
     createdAt: v.number(),
   }).index("by_document", ["documentId", "number"]),

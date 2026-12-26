@@ -153,6 +153,23 @@ export function hashText(text: string): string {
   }).join("");
 }
 
+export interface Splice { from: number; to: number; insert: string }
+export const applySplice = (text: string, { from, to, insert }: Splice): string => text.slice(0, from) + insert + text.slice(to);
+
+/** The one stretch that differs between two texts, never cutting a character such as an emoji in half. */
+export function spliceBetween(before: string, after: string): Splice {
+  const most = Math.min(before.length, after.length);
+  let from = 0;
+  while (from < most && before.charCodeAt(from) === after.charCodeAt(from)) from++;
+  let tail = 0;
+  while (tail < most - from && before.charCodeAt(before.length - 1 - tail) === after.charCodeAt(after.length - 1 - tail)) tail++;
+  const high = (text: string, at: number) => { const c = text.charCodeAt(at); return c >= 0xd800 && c < 0xdc00; };
+  const low = (text: string, at: number) => { const c = text.charCodeAt(at); return c >= 0xdc00 && c < 0xe000; };
+  if (from > 0 && high(before, from - 1)) from--;
+  if (tail > 0 && low(before, before.length - tail)) tail--;
+  return { from, to: before.length - tail, insert: after.slice(from, after.length - tail) };
+}
+
 /** The smallest edits, in character positions, that turn one text into another. */
 export function textChanges(before: string, after: string): { from: number; to: number; insert: string }[] {
   const [a, b] = [before.split("\n"), after.split("\n")];

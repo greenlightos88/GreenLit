@@ -8,6 +8,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { Icon } from "@/components/Icon";
 import { attempt, plural, say, when } from "@/workspace/ui";
 import { setPreference, usePreference } from "@/workspace/preferences";
+import { useReadNow } from "@/workspace/useReadNow";
 import type { Preferences } from "@/workspace/preferences";
 import type { EditorStatus } from "./editor";
 
@@ -94,6 +95,8 @@ export function SceneNotes({ status, projectId, documentId, onClose }: { status?
   const w = useQuery(api.story.getWorkspace, { projectId });
   const decide = useMutation(api.story.decideClaims);
   const outline = status?.survey?.outline.filter((o) => !o.section) ?? [];
+  // Sooner when a scene was added or removed, since the notes would sit on the wrong one until it is read.
+  useReadNow(projectId, w?.main?._id === documentId && w.story !== null && w.story.scenes.length !== outline.length ? 5_000 : 60_000);
   const index = outline.findLastIndex((o) => o.line <= (status?.line ?? 0));
   const scene = w?.main?._id === documentId ? w.story?.scenes[index] : undefined;
   const names = new Set([...(scene?.people ?? []), scene?.place ?? ""].map(nameKey).filter(Boolean));
