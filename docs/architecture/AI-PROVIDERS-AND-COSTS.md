@@ -177,14 +177,14 @@ A proposal, not built. AI cost is small enough to include once there is income.
 
 ## Subscriptions and MCP
 
-Checked 2026-12-25. Neither is built.
+Checked 2026-12-25.
 
 **A subscription as GreenLit's own engine**
 
 - **Claude: no.** Anthropic does not let other apps offer Claude sign-in or send requests through someone's Free, Pro, or Max plan.
 - **ChatGPT: only with OpenAI's approval.** *Sign in with ChatGPT* lets approved commercial apps use a person's plan, inside limits that person sets. It is open to selected partners, with a waiting list. A separate route covers open-source and locally hosted apps. A closed-source GreenLit on the web is neither.
 
-**MCP: yes, and it reaches the same goal.** The writer connects GreenLit to the Claude or ChatGPT app they already pay for. The model runs there, under their plan, and nobody pays for an API. It can read what the writer allows and leave suggestions, which wait for approval inside GreenLit. Full design and the choices to make: [MCP-PROPOSAL.md](./MCP-PROPOSAL.md).
+**MCP: yes, and it reaches the same goal.** The writer connects GreenLit to the Claude app they already use. The model runs there, under their plan, and nobody pays for an API. It reads what the writer allows and leaves suggestions, which wait for approval inside GreenLit. This works now for a private GreenLit, with apps on the writer's own computer. A public version is designed and not built: [CONNECTED-APPS.md](./CONNECTED-APPS.md).
 
 ## The free daily amount, if it is ever turned on
 

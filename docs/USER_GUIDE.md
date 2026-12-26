@@ -14,6 +14,8 @@ GreenLit turns loose ideas into a set of story facts you have approved, then bui
 
 Everything above works without it. To have a model look for what the plain reading misses, open *Settings, AI* and add your own key, or choose a model running on your computer. Then choose *Read with AI* in a project. You see which scenes would be sent, where, and the most it could cost before you agree. What it finds are suggestions, and you decide on each one. You set a monthly limit, and you can stop or remove your key at any time.
 
+If your server offers it, *Settings, AI, Connected apps* lets an AI app you already have, such as Claude Code, read the projects you choose and suggest facts. Its suggestions wait in Review like any other. You can disconnect it at any time.
+
 **Tips**
 
 - `[[Premise: ...]]` and `[[Theme: ...]]` in a script tell GreenLit your premise and theme. A line starting with `=` under a heading is that scene's summary.

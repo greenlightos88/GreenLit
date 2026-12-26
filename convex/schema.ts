@@ -663,11 +663,13 @@ export default defineSchema({
   sceneReadings: defineTable({
     documentId: v.id("writingDocuments"),
     hash: v.string(),
-    reader: v.union(v.literal("rules"), v.literal("ai")),
+    // "app" is what a writer's own AI app suggested through a connection, a row for each.
+    reader: v.union(v.literal("rules"), v.literal("ai"), v.literal("app")),
     version: v.string(),
     // From rules, packed text (domain/writing/packed.ts). An object in older rows and from a model.
     reading: v.any(),
     runId: v.optional(v.id("aiRuns")),
+    connectionId: v.optional(v.id("connections")),
     // A closer reading by a stronger model.
     deep: v.optional(v.boolean()),
     createdAt: v.number(),
@@ -799,6 +801,37 @@ export default defineSchema({
     userId: v.optional(v.id("users")),
     costMicros: v.number(),
   }).index("by_day", ["day", "userId"]),
+
+  // A writer's own AI app, let in with a key that only the app holds. It can read
+  // the chosen projects and, if allowed, suggest. See connector.ts.
+  connections: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    // SHA-256 of the key. The key itself is shown once and never stored.
+    keyHash: v.string(),
+    projectIds: v.array(v.id("projects")),
+    maySuggest: v.boolean(),
+    createdAt: v.number(),
+    lastUsedAt: v.optional(v.number()),
+    endedAt: v.optional(v.number()),
+    // Use so far in this minute and this day.
+    minute: v.object({ start: v.number(), calls: v.number() }),
+    day: v.object({ start: v.number(), calls: v.number(), characters: v.number() }),
+    uses: v.number(),
+  }).index("by_key", ["keyHash"]).index("by_user", ["userId"]),
+
+  // What a connection did, without any script text. The latest 200 of each are kept.
+  connectionUses: defineTable({
+    connectionId: v.id("connections"),
+    tool: v.string(),
+    projectId: v.optional(v.id("projects")),
+    scenes: v.number(),
+    characters: v.number(),
+    suggested: v.number(),
+    // Why it was turned down, if it was.
+    refused: v.optional(v.string()),
+    at: v.number(),
+  }).index("by_connection", ["connectionId"]),
 
   // Layout, theme, and writing settings that follow the person across devices.
   workspacePreferences: defineTable({

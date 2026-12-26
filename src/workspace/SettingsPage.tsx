@@ -3,6 +3,7 @@ import { SignOutButton, useUser } from "@clerk/react";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { AiSettings } from "./AiSettings";
+import { ConnectedApps } from "./ConnectedApps";
 import { DEFAULTS, setPreference, THEMES, usePreferences } from "./preferences";
 import type { Preferences } from "./preferences";
 import { keyName, say } from "./ui";
@@ -78,7 +79,7 @@ export function SettingsPage() {
             <Switch name="spellcheck" label="Check spelling" />
             <Switch name="smartQuotes" label="Curly quotes in Markdown" />
           </Section>
-          <Section id="ai" title="AI"><AiSettings /></Section>
+          <Section id="ai" title="AI"><AiSettings /><ConnectedApps /></Section>
           <Section id="keys" title="Shortcuts">
             <dl className="set-keys">{SHORTCUTS.map(([t, k]) => <div key={t}><dt>{t}</dt><dd><kbd>{keyName(k)}</kbd></dd></div>)}</dl>
           </Section>

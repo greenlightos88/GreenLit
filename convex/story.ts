@@ -20,7 +20,7 @@ import type { Document, Revision } from "./writingStore";
 const wording = v.record(v.string(), v.union(v.string(), v.number()));
 type Event = Doc<"canonEvents">;
 
-async function decisionsOf(ctx: QueryCtx, projectId: Id<"projects">): Promise<Doc<"candidates">[]> {
+export async function decisionsOf(ctx: QueryCtx, projectId: Id<"projects">): Promise<Doc<"candidates">[]> {
   return ctx.db.query("candidates").withIndex("by_project_claim", (q) => q.eq("projectId", projectId).gt("claimKey", "")).collect();
 }
 
@@ -33,52 +33,55 @@ async function record(
 
 export const getWorkspace = query({
   args: { projectId: v.id("projects") },
-  handler: async (ctx, { projectId }) => {
-    const { project } = await openProject(ctx, projectId);
-    const documents = (await ctx.db.query("writingDocuments").withIndex("by_project", (q) => q.eq("projectId", projectId)).collect())
-      .filter((d) => !d.deletedAt);
-    // The main script comes first, so its reading of a subject wins over a note's.
-    documents.sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.createdAt - b.createdAt);
-    const read = await Promise.all(documents.map(async (document) => ({ document, ...(await loadStory(ctx, document)) })));
-    const main = read[0]?.document.isMain ? read[0] : undefined;
-
-    const claims = new Map<string, Claim & { documentId: Id<"writingDocuments">; revision: number }>();
-    for (const { document, story } of read) {
-      for (const claim of story.claims) {
-        if (!claims.has(claim.key)) claims.set(claim.key, { ...claim, documentId: document._id, revision: document.currentRevision });
-      }
-    }
-    const facts = await liveFacts(ctx, projectId);
-    const rows = facts.map(toFactRow);
-    const decisions = (await decisionsOf(ctx, projectId)).map((c): Decision => ({
-      claimKey: c.claimKey!, status: c.status, candidateId: c._id, decidedAt: c.reviewedAt ?? c.createdAt,
-    }));
-    const states = claimStates([...claims.values()], decisions, rows);
-
-    // A model is not asked again after each edit, so its findings are checked by looking for their quote.
-    const quoted = new Map<ScriptBasis, boolean>();
-    for (const basis of rows.flatMap((f) => f.bases)) {
-      if (basis.reader === "rules") continue;
-      const source = read.find((r) => r.document._id === basis.documentId);
-      const part = source?.parts.find((p) => p.key === basis.sceneKey);
-      const text = part ? await partText(ctx, source!.document._id, part.hash) : undefined;
-      quoted.set(basis, text?.includes(basis.quote) ?? false);
-    }
-    const byDocument = new Map(read.map((r) => [String(r.document._id), claimsByKey(r.story.claims)]));
-    const checks = rows.map((row, i) =>
-      checkFact(row, (id) => byDocument.get(id), (basis) => quoted.get(basis) ?? false, provenanceOf(facts[i]!).kept));
-
-    return {
-      project: { _id: project._id, title: project.title, format: project.format ?? null, genre: project.genre ?? null },
-      main: main ? { _id: main.document._id, title: main.document.title, revision: main.document.currentRevision, pages: main.document.pages, words: main.document.words } : null,
-      documents: documents.map((d) => ({ _id: d._id, title: d.title, kind: d.kind, isMain: d.isMain, revision: d.currentRevision, words: d.words, pages: d.pages, updatedAt: d.updatedAt, readingError: d.readingError ?? null })),
-      story: main ? { scenes: main.story.scenes, people: main.story.people, places: main.story.places, pairs: main.story.pairs } : null,
-      claims: [...claims.values()].map((claim) => ({ ...claim, ...states.get(claim.key)! })),
-      facts: rows.map((row, i) => ({ ...row, origin: facts[i]!.origin, updatedAt: facts[i]!.updatedAt, check: checks[i]! })),
-      readiness: pitchReadiness(rows, checks),
-    };
-  },
+  handler: async (ctx, { projectId }) => readProject(ctx, (await openProject(ctx, projectId)).project),
 });
+
+/** Everything about one project. The caller must already have checked who is asking. */
+export async function readProject(ctx: QueryCtx, project: Doc<"projects">) {
+  const projectId = project._id;
+  const documents = (await ctx.db.query("writingDocuments").withIndex("by_project", (q) => q.eq("projectId", projectId)).collect())
+    .filter((d) => !d.deletedAt);
+  // The main script comes first, so its reading of a subject wins over a note's.
+  documents.sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.createdAt - b.createdAt);
+  const read = await Promise.all(documents.map(async (document) => ({ document, ...(await loadStory(ctx, document)) })));
+  const main = read[0]?.document.isMain ? read[0] : undefined;
+
+  const claims = new Map<string, Claim & { documentId: Id<"writingDocuments">; revision: number }>();
+  for (const { document, story } of read) {
+    for (const claim of story.claims) {
+      if (!claims.has(claim.key)) claims.set(claim.key, { ...claim, documentId: document._id, revision: document.currentRevision });
+    }
+  }
+  const facts = await liveFacts(ctx, projectId);
+  const rows = facts.map(toFactRow);
+  const decisions = (await decisionsOf(ctx, projectId)).map((c): Decision => ({
+    claimKey: c.claimKey!, status: c.status, candidateId: c._id, decidedAt: c.reviewedAt ?? c.createdAt,
+  }));
+  const states = claimStates([...claims.values()], decisions, rows);
+
+  // A model is not asked again after each edit, so its findings are checked by looking for their quote.
+  const quoted = new Map<ScriptBasis, boolean>();
+  for (const basis of rows.flatMap((f) => f.bases)) {
+    if (basis.reader === "rules") continue;
+    const source = read.find((r) => r.document._id === basis.documentId);
+    const part = source?.parts.find((p) => p.key === basis.sceneKey);
+    const text = part ? await partText(ctx, source!.document._id, part.hash) : undefined;
+    quoted.set(basis, text?.includes(basis.quote) ?? false);
+  }
+  const byDocument = new Map(read.map((r) => [String(r.document._id), claimsByKey(r.story.claims)]));
+  const checks = rows.map((row, i) =>
+    checkFact(row, (id) => byDocument.get(id), (basis) => quoted.get(basis) ?? false, provenanceOf(facts[i]!).kept));
+
+  return {
+    project: { _id: project._id, title: project.title, format: project.format ?? null, genre: project.genre ?? null },
+    main: main ? { _id: main.document._id, title: main.document.title, revision: main.document.currentRevision, pages: main.document.pages, words: main.document.words } : null,
+    documents: documents.map((d) => ({ _id: d._id, title: d.title, kind: d.kind, isMain: d.isMain, revision: d.currentRevision, words: d.words, pages: d.pages, updatedAt: d.updatedAt, readingError: d.readingError ?? null })),
+    story: main ? { scenes: main.story.scenes, people: main.story.people, places: main.story.places, pairs: main.story.pairs } : null,
+    claims: [...claims.values()].map((claim) => ({ ...claim, ...states.get(claim.key)! })),
+    facts: rows.map((row, i) => ({ ...row, origin: facts[i]!.origin, updatedAt: facts[i]!.updatedAt, check: checks[i]! })),
+    readiness: pitchReadiness(rows, checks),
+  };
+}
 
 /** Every decision, newest first. Nothing is removed from this list, so a retired fact can be found and restored. */
 export const listHistory = query({

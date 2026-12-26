@@ -56,6 +56,12 @@ The writer, project, and settings screens pass an automated WCAG A and AA check.
 - Twelve of 38 tables have no code that reads or writes them.
 - Section identifiers change from one compile to the next, so a saved edit could not be matched to its section later.
 
+## AI suggestions
+
+- An undecided suggestion from a model or a connected app disappears when its scene is edited. *Read with AI* can read the scene again. A connected app has to be asked again.
+- One detail of a person, such as their secret, can hold one suggestion at a time. A second idea for it is turned away until the first is decided.
+- Connected apps use a fixed key, so they are for private servers only. They do not work with claude.ai on the web, phones, or ChatGPT.
+
 ## Operations
 
 - **The free Convex plan holds about 28 writers of mixed habits, or 19 who write 20 hours a month.** All projects in the Convex team share it, and what is already used has not been checked. Past a limit, saving to the server can fail until the next month. Words stay on the writer's device.

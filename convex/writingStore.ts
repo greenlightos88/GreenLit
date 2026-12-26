@@ -339,7 +339,8 @@ export async function loadStory(ctx: QueryCtx, document: Document): Promise<{ st
     // A reading made by an older version of the rules is made again on the spot, so an update cannot show old results.
     const rules = rows.find((r) => r.reader === "rules" && r.version === READER_VERSION)?.reading as SceneReading | string | undefined;
     const answered = rows.find((r) => r.reader === "ai" && r.version === AI_READER_VERSION);
-    const ai = answered?.reading as AiReading | undefined;
+    const suggested = rows.filter((r) => r.reader === "app").flatMap((r) => (r.reading as AiReading).claims);
+    const ai = answered || suggested.length ? { summary: (answered?.reading as AiReading | undefined)?.summary ?? "", claims: [...((answered?.reading as AiReading | undefined)?.claims ?? []), ...suggested] } : undefined;
     if (answered) aiRead.set(part.key, answered.deep ? "deep" : "quick");
     return {
       key: part.key, heading: part.heading, ...(part.number ? { number: part.number } : {}),

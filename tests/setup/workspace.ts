@@ -9,7 +9,7 @@ import schema from "../../convex/schema";
 const modules: Record<string, () => Promise<unknown>> = {
   "./_generated/api.js": () => import("../../convex/_generated/api.js"),
   ...Object.fromEntries(
-    ["projects", "canon", "interpret", "fragments", "snapshot", "compilerPersistence", "writing", "workspace", "story", "reader", "readerAction", "aiAccount", "keys", "preferences"]
+    ["projects", "canon", "interpret", "fragments", "snapshot", "compilerPersistence", "writing", "workspace", "story", "reader", "readerAction", "aiAccount", "keys", "preferences", "connector", "http"]
       .map((name) => [`./${name}.js`, () => import(`../../convex/${name}.ts`)]),
   ),
 };

@@ -93,12 +93,13 @@ export async function assertProjectAccess(
   const user = await requireAuthenticatedUser(ctx);
   const project = await ctx.db.get(projectId);
   if (!project) throw new Error("Project not found.");
-  // An ownerless row is access-denied, never access-granted (ADR-0002 §10.4).
-  if (project.ownerUserId === undefined || project.ownerUserId !== user._id) {
-    throw new Error("Forbidden.");
-  }
+  if (!owns(user._id, project)) throw new Error("Forbidden.");
   return { user, project };
 }
+
+/** The ownership rule itself. An ownerless row is access-denied, never access-granted (ADR-0002 §10.4). */
+export const owns = (userId: unknown, project: { ownerUserId?: unknown }): boolean =>
+  project.ownerUserId !== undefined && project.ownerUserId === userId;
 
 /**
  * Constrained development/seed backfill (ADR-0002 §10.4). Internal only (no

@@ -114,7 +114,9 @@ export function acceptAnswer(raw: unknown, sent: readonly SceneText[], model: st
   return { readings, found, dropped };
 }
 
-function toClaim(f: Answer["scenes"][number]["findings"][number], scene: SceneText, model: string): Claim | undefined {
+export type Finding = Answer["scenes"][number]["findings"][number];
+/** The one check every suggestion passes, whoever makes it. Undefined when it does not hold up. */
+export function toClaim(f: Finding, scene: SceneText, model: string): Claim | undefined {
   const quote = f.quote.trim();
   const start = quote.length >= 3 ? scene.text.indexOf(quote) : -1;
   const statement = f.statement.trim().slice(0, 600);
