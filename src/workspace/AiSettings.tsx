@@ -31,6 +31,7 @@ export function AiSettings() {
           {!local && account.provider === o.id ? <b className="dim">In use</b> : <button type="button" className="g-button" onClick={() => void use(o.id)}>Use this</button>}
         </div>
       ))}
+      {account.canKeepKeys ? null : <p className="dim">This server is not set up to keep keys, so you cannot add one here.</p>}
       {account.services.map((s) => <ServiceRow key={s.id} service={s} canKeepKeys={account.canKeepKeys} inUse={!local && account.provider === s.id} onUse={() => void use(s.id)} />)}
       <OnThisComputer />
       {service ? (
