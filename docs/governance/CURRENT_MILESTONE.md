@@ -14,7 +14,7 @@ The creator chose the Page layout and Studio theme and directed that writing com
 - Beats, facts, people, places, and timeline are read from the saved script as it grows, and each shows its source.
 - Only the creator approves, dismisses, defers, or changes anything. The script is never changed without their approval.
 - GreenLit starts closed-source and spends nothing on AI. Writers bring their own key or a model on their own computer, and everything except AI reading works without one. No paid service, automatic upgrade, or fallback to a paid model may be added without the creator's approval.
-- Work stays on `bong/script-first-workspace`, unpushed, until the creator has reviewed the private preview.
+- The work went onto `master` on December 30, 2026, at the creator's direction.
 
 Design: [SCRIPT-FIRST-WORKSPACE.md](../architecture/SCRIPT-FIRST-WORKSPACE.md) and [AI-PROVIDERS-AND-COSTS.md](../architecture/AI-PROVIDERS-AND-COSTS.md).
 

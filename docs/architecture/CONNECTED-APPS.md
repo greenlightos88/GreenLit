@@ -1,6 +1,6 @@
 # Connecting a writer's own AI app
 
-**Status:** built and tested on `bong/script-first-workspace`, 2026-12-25. For a private GreenLit only. A public connector for other writers is designed below and **not built**.
+**Status:** built and tested, 2026-12-25. For a private GreenLit only. A public connector for other writers is designed below and **not built**.
 
 ## What it does
 

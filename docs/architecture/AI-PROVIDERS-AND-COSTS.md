@@ -1,6 +1,6 @@
 # AI services, keys, and costs
 
-**Status:** built and tested on `bong/script-first-workspace`, 2026-12-25. No paid service has been called. Prices and data rules were read from each service's own pages that day.
+**Status:** built and tested, 2026-12-25. No paid service has been called. Prices and data rules were read from each service's own pages that day.
 
 ## The decision
 

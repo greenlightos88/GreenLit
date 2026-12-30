@@ -1,6 +1,6 @@
 # Script-first workspace
 
-**Status:** approved direction (creator chose Page layout and Studio theme, 2026-12-25). Built on `bong/script-first-workspace`.
+**Status:** approved direction (creator chose Page layout and Studio theme, 2026-12-25). Built.
 
 A creator opens a project and writes. Everything else on the page is read from the saved script, and nothing becomes story truth until the creator decides it.
 
