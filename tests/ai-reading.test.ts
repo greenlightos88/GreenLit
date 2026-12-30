@@ -83,6 +83,8 @@ async function ready(provider = "openai", options: { subject?: string; t?: Retur
     for (let at = 0; at < seconds; at += 5) {
       jest.advanceTimersByTime(5_000);
       for (let i = 0; i < 12; i++) await turn();
+      // Opening a key is real work off this thread: turns alone can outrun it on a slow machine.
+      Bun.sleepSync(2);
     }
   };
   const p = await project(t, SCRIPT, options.subject, settle);
