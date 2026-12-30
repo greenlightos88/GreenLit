@@ -40,11 +40,13 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.useRealTimers();
-  globalThis.fetch = realFetch;
+  // Work left over from a test that failed must not reach the network either.
+  globalThis.fetch = Object.assign(async () => { throw new Error("No network in these tests."); }, { preconnect: realFetch.preconnect });
   Object.defineProperty(globalThis, "window", page);
   for (const name of ENV) delete process.env[name];
 });
 afterAll(() => {
+  globalThis.fetch = realFetch;
   for (const spy of consoles) spy.mockRestore();
   // Whatever happened above, neither a key nor a line of script was logged.
   expect(logged.join("\n")).not.toMatch(/sk-test-only|trims the wick|0123456789abcdef/);
