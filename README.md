@@ -6,7 +6,7 @@ GreenLight is a Creative Intelligence Operating System that transforms raw creat
 
 GreenLight begins with Fragments, interprets them into evidence-linked Candidates, requires creator approval before anything becomes Canon, and compiles immutable Canon snapshots into professional artifacts.
 
-**Where it stands:** one screen, Develop, works on your own saved projects: write an idea, review suggestions, approve what is true, and compile a document. Every other screen is a preview filled with sample data and says so at the top. Suggestions come from fixed word rules; no AI model is connected yet.
+**Where it stands:** start by writing a screenplay or notes. GreenLit reads the script, suggests people, places, ties, and beats with the line each came from, and you approve what is true. Approved facts make a pitch. Reading by an AI model is optional and uses your own key or a model on your own computer. The older screens are under *Earlier screens* in Settings.
 
 ## Find your way
 
@@ -29,14 +29,15 @@ GreenLight begins with Fragments, interprets them into evidence-linked Candidate
 
 ## Quick start
 
-You need Bun (CI uses the version in `.bun-version`), a browser with WebGL 2, and a free Clerk application.
+You need Bun (the version in `.bun-version`), a current browser, and a free Clerk application. A Convex account is optional.
 
-1. `bun install`
+1. `bun install --frozen-lockfile`
 2. Create a Clerk application and turn on its Convex integration ([setup guide](docs/CLERK_CONVEX_SETUP.md)).
-3. `bunx convex dev` — starts a development backend and writes its address to `.env.local`. It stops at a missing `CLERK_JWT_ISSUER_DOMAIN`; leave it running.
-4. In a second terminal: `bunx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev`
+3. `bunx convex dev` starts a development backend and writes its address to `.env.local`. To keep everything on your computer, with no Convex account, set `CONVEX_AGENT_MODE=anonymous` for this command and the ones in steps 4 and 6. It reports that `CLERK_JWT_ISSUER_DOMAIN` is missing; leave it running.
+4. In a second terminal: `bunx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev`. The first terminal should then say *Convex functions ready*.
 5. Add `VITE_CLERK_PUBLISHABLE_KEY=pk_test_...` to `.env.local`.
-6. `bun run dev`, then open the printed address and sign in.
+6. Optional, so writers can save their own AI keys: set `KEY_VAULT_KEYS` as [.env.example](.env.example) shows.
+7. `bun run dev`, then open the printed address and sign in.
 
 If a frontend setting is missing, the app shows which one instead of a blank page.
 
@@ -73,15 +74,17 @@ where the built frontend (`dist/`) is hosted.
 
 ## Product workspaces
 
-Only `/develop` uses your saved projects. The other screens show sample data.
+These use your saved work:
 
-- `/` — sample overview with a 3D navigation orbit and ordinary button equivalents
-- `/develop` — **live:** ideas, suggestions, approval, and compiled documents, saved to Convex
-- `/projects` — sample project list ([PR #21](https://github.com/greenlightos88/GreenLit/pull/21) connects it)
-- `/screenplay` — sample screenplay with validation and Fountain export; edits are not saved
-- `/compile` — every document type, sources, and quality gates, built from a sample project
-- `/delivery` — sample Delivery Rooms; nothing is shared and links do not work
-- `/settings` — navigation size and motion work for the session; everything else is sample content
+- `/` — your projects, and where writing starts
+- `/p/<project>` — the project: facts, story, suggestions to review, and the pitch
+- `/p/<project>/write/<document>` — the writer
+- `/settings` — appearance, writing, AI, connected apps, and account
+- `/develop` — the earlier idea-to-document screen
+
+These earlier screens show sample data and save nothing: `/overview`, `/projects`, `/screenplay`, `/compile`, `/delivery`, `/settings-sample`.
+
+On the earlier screens:
 
 Navigation collapses to a compact rail, becomes an off-canvas drawer on smaller screens, and each dense workspace independently hides secondary rails. The visual system uses restrained warm neutrals, a single bronze accent, professional editorial typography, visible focus states, and reduced-motion support. Text size and contrast do not yet meet WCAG AA; see the audit.
 
@@ -124,7 +127,9 @@ convex/domain/delivery/              Frozen delivery packages and review-note de
 src/app/AppShell.tsx                Responsive SaaS navigation and command surface
 src/assistant/                       Corner assistant: interpreter, voice I/O, panel
 src/components/OrbMenu.tsx          WebGPU/WebGL interactive project orbit
-src/pages/DevelopPage.tsx           The live idea-to-document workflow
+src/workspace/                      Home, project, and settings screens
+src/writing/                        The writer, saving, and exports
+src/pages/DevelopPage.tsx           The earlier idea-to-document workflow
 src/pages/                          Sample overview, project, screenplay, delivery, settings
 src/App.tsx                         Compilation Chamber vertical workflow
 src/export/                          PDF, DOCX, text, HTML, JSON download adapters

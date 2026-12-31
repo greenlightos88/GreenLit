@@ -40,11 +40,13 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.useRealTimers();
-  globalThis.fetch = realFetch;
+  // Work left over from a test that failed must not reach the network either.
+  globalThis.fetch = Object.assign(async () => { throw new Error("No network in these tests."); }, { preconnect: realFetch.preconnect });
   Object.defineProperty(globalThis, "window", page);
   for (const name of ENV) delete process.env[name];
 });
 afterAll(() => {
+  globalThis.fetch = realFetch;
   for (const spy of consoles) spy.mockRestore();
   // Whatever happened above, neither a key nor a line of script was logged.
   expect(logged.join("\n")).not.toMatch(/sk-test-only|trims the wick|0123456789abcdef/);
@@ -83,6 +85,8 @@ async function ready(provider = "openai", options: { subject?: string; t?: Retur
     for (let at = 0; at < seconds; at += 5) {
       jest.advanceTimersByTime(5_000);
       for (let i = 0; i < 12; i++) await turn();
+      // Opening a key is real work off this thread: turns alone can outrun it on a slow machine.
+      Bun.sleepSync(2);
     }
   };
   const p = await project(t, SCRIPT, options.subject, settle);
