@@ -32,9 +32,9 @@
     "@lezer/common": "1.5.7",
     "@react-three/fiber": "9.8.2",
     "@tanstack/react-router": "1.172.1",
-    "@tanstack/react-virtual": "3.15.5",
+    "@tanstack/react-virtual": "3.15.6",
     "convex": "1.52.0",
-    "docx": "9.22.0",
+    "docx": "9.23.0",
     "micromark": "4.0.3",
     "micromark-extension-gfm": "3.0.0",
     "motion": "12.42.2",
@@ -46,7 +46,7 @@
     "zustand": "5.1.1"
   },
   "overrides": {
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@babel/core": "8.1.9",
